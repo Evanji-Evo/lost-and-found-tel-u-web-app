@@ -1,0 +1,17 @@
+{
+  "name": "lost-and-found-telkom-university",
+  "version": "1.0.0",
+  "description": "Aplikasi Web Lost and Found Telkom University dengan komunikasi HTTP protocol antara front-end dan back-end serta penyimpanan JSON/dictionary.",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "test": "node --test backend/tests/api.test.js"
+  },
+  "keywords": [
+    "lost-and-found",
+    "telkom-university",
+    "http-api",
+    "json-storage"
+  ],
+  "license": "MIT"
+}

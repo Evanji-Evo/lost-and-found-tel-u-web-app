@@ -1,0 +1,108 @@
+{
+  "counters": {
+    "user": 3,
+    "item": 4,
+    "claim": 101
+  },
+  "users": {
+    "USR-001": {
+      "id": "USR-001",
+      "nimNip": "1301220042",
+      "nama": "Budi Santoso",
+      "peran": "Mahasiswa",
+      "kontak": "0812-3456-7890",
+      "createdAt": "2026-11-18T08:00:00.000Z",
+      "updatedAt": "2026-11-18T08:00:00.000Z"
+    },
+    "USR-002": {
+      "id": "USR-002",
+      "nimNip": "1301223108",
+      "nama": "Siti Rahma",
+      "peran": "Mahasiswa",
+      "kontak": "0857-9910-2231",
+      "createdAt": "2026-11-19T09:15:00.000Z",
+      "updatedAt": "2026-11-19T09:15:00.000Z"
+    },
+    "USR-003": {
+      "id": "USR-003",
+      "nimNip": "1102210089",
+      "nama": "Rizky Hidayat",
+      "peran": "Staf",
+      "kontak": "0821-4401-8890",
+      "createdAt": "2026-11-19T10:30:00.000Z",
+      "updatedAt": "2026-11-19T10:30:00.000Z"
+    }
+  },
+  "items": {
+    "BRG-001": {
+      "id": "BRG-001",
+      "namaBarang": "Laptop ASUS Vivobook 14",
+      "kategori": "Elektronik",
+      "lokasiDitemukan": "Gedung TULT Lt. 3",
+      "tanggalDitemukan": "2026-11-20",
+      "deskripsi": "Warna silver, terdapat stiker Tel-U di bagian pojok kanan penutup.",
+      "status": "Tersedia",
+      "createdAt": "2026-11-20T10:00:00.000Z",
+      "updatedAt": "2026-11-20T10:00:00.000Z"
+    },
+    "BRG-002": {
+      "id": "BRG-002",
+      "namaBarang": "KTM & Dompet Kulit Hitam",
+      "kategori": "Dokumen/KTM",
+      "lokasiDitemukan": "GKU",
+      "tanggalDitemukan": "2026-11-21",
+      "deskripsi": "Dompet kulit hitam berisi KTM dan kartu e-money.",
+      "status": "Tersedia",
+      "createdAt": "2026-11-21T11:20:00.000Z",
+      "updatedAt": "2026-11-21T11:20:00.000Z"
+    },
+    "BRG-003": {
+      "id": "BRG-003",
+      "namaBarang": "TWS Sony WF-1000XM4",
+      "kategori": "Elektronik",
+      "lokasiDitemukan": "Perpustakaan Open Library",
+      "tanggalDitemukan": "2026-11-22",
+      "deskripsi": "Charging case warna hitam ditemukan di meja baca lantai 2.",
+      "status": "Tersedia",
+      "createdAt": "2026-11-22T14:45:00.000Z",
+      "updatedAt": "2026-11-22T14:45:00.000Z"
+    },
+    "BRG-004": {
+      "id": "BRG-004",
+      "namaBarang": "Jam Tangan Casio Digital",
+      "kategori": "Aksesoris",
+      "lokasiDitemukan": "Pos Keamanan Gerbang 1",
+      "tanggalDitemukan": "2026-11-19",
+      "deskripsi": "Tali resin hitam, layar digital berfungsi normal.",
+      "status": "Barang Dikembalikan",
+      "createdAt": "2026-11-19T08:30:00.000Z",
+      "updatedAt": "2026-11-20T09:00:00.000Z"
+    }
+  },
+  "claims": {
+    "KLM-101": {
+      "id": "KLM-101",
+      "userId": "USR-002",
+      "itemId": "BRG-001",
+      "keteranganKlaim": "Laptop ASUS Vivobook 14 warna silver dengan stiker Tel-U dan wallpaper gedung rektorat.",
+      "lokasiKehilangan": "Ruang Kelas TULT Lt. 3",
+      "status": "Menunggu Verifikasi",
+      "verifiedAt": null,
+      "catatanVerifikasi": null,
+      "createdAt": "2026-11-21T08:15:00.000Z",
+      "updatedAt": "2026-11-21T08:15:00.000Z"
+    },
+    "KLM-100": {
+      "id": "KLM-100",
+      "userId": "USR-003",
+      "itemId": "BRG-004",
+      "keteranganKlaim": "Jam tangan Casio F-91W tali hitam, ada goresan kecil di bagian pengait.",
+      "lokasiKehilangan": "Parkiran Gerbang 1",
+      "status": "Barang Dikembalikan",
+      "verifiedAt": "2026-11-20T09:00:00.000Z",
+      "catatanVerifikasi": "Identitas NIP staf dan ciri barang terverifikasi sesuai.",
+      "createdAt": "2026-11-19T13:00:00.000Z",
+      "updatedAt": "2026-11-20T09:00:00.000Z"
+    }
+  }
+}
