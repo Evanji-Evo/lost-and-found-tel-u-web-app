@@ -146,6 +146,7 @@ body {
   border-radius: var(--radius-sm);
   background: transparent;
   color: rgba(255, 255, 255, 0.72);
+  text-decoration: none;
   cursor: pointer;
   transition: all 0.15s ease;
 }

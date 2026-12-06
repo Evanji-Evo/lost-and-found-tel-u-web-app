@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profil Anggota Tim — Lost &amp; Found Telkom University</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    /* Page-specific styles for Profil Anggota Tim */
+    .team-hero {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #B51D26 0%, #8f161e 60%, #6d1016 100%);
+      color: var(--text-white);
+      border-radius: var(--radius);
+      padding: 28px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      box-shadow: 0 8px 24px rgba(181, 29, 38, 0.18);
+    }
+
+    .team-hero::after {
+      content: '';
+      position: absolute;
+      right: -40px;
+      top: -60px;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+
+    .team-hero-content {
+      position: relative;
+      z-index: 1;
+      max-width: 660px;
+    }
+
+    .team-hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      margin-bottom: 12px;
+    }
+
+    .team-hero h1 {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.25;
+      margin-bottom: 8px;
+    }
+
+    .team-hero p {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.88);
+      line-height: 1.6;
+    }
+
+    .team-hero-meta {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .hero-stat-box {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      min-width: 120px;
+      text-align: center;
+      backdrop-filter: blur(4px);
+    }
+
+    .hero-stat-value {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .hero-stat-label {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.85);
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .section-heading h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .section-heading span {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .member-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .member-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    .member-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+      border-color: rgba(181, 29, 38, 0.45);
+    }
+
+    .member-card-accent {
+      height: 5px;
+      width: 100%;
+    }
+
+    .accent-backend { background: var(--telu-red); }
+    .accent-frontend { background: var(--blue); }
+    .accent-uiux { background: var(--orange); }
+    .accent-docs { background: var(--green); }
+
+    .member-card-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .member-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .member-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+    }
+
+    .avatar-backend {
+      background: var(--red-soft);
+      color: var(--telu-red);
+      border: 1.5px solid rgba(181, 29, 38, 0.35);
+    }
+
+    .avatar-frontend {
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1.5px solid rgba(59, 130, 246, 0.35);
+    }
+
+    .avatar-uiux {
+      background: var(--orange-soft);
+      color: var(--orange);
+      border: 1.5px solid rgba(234, 140, 0, 0.35);
+    }
+
+    .avatar-docs {
+      background: var(--green-soft);
+      color: #15803d;
+      border: 1.5px solid rgba(22, 163, 74, 0.35);
+    }
+
+    .member-identity {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .member-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+
+    .member-nim {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      width: fit-content;
+    }
+
+    .role-backend {
+      background: var(--red-soft);
+      color: var(--telu-red);
+    }
+
+    .role-frontend {
+      background: var(--blue-soft);
+      color: #1d4ed8;
+    }
+
+    .role-uiux {
+      background: var(--orange-soft);
+      color: #b45309;
+    }
+
+    .role-docs {
+      background: var(--green-soft);
+      color: #166534;
+    }
+
+    .member-bio {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .member-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 12px;
+      margin-top: auto;
+      border-top: 1px solid var(--border-light);
+    }
+
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-page);
+      border: 1px solid var(--border-light);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .topbar-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+
+    .topbar-back-link:hover {
+      border-color: var(--telu-red);
+      color: var(--telu-red);
+      background: var(--red-soft);
+    }
+
+    .summary-table-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .summary-table-card .card-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .summary-table-card .card-header h2 {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .nim-mono {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    @media (max-width: 960px) {
+      .team-hero {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .team-hero-meta {
+        width: 100%;
+      }
+
+      .hero-stat-box {
+        flex: 1;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .member-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .main-content {
+        padding: 16px;
+      }
+
+      .team-hero {
+        padding: 22px 18px;
+      }
+
+      .team-hero h1 {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Bar Navigasi (TOSS-style merah Tel-U) -->
+    <aside class="sidebar" aria-label="Navigasi Utama">
+      <div class="sidebar-brand">
+        <div class="brand-logo">L&amp;F</div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a class="sidebar-icon-btn" href="./index.html" title="Kembali ke Dashboard">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="sidebar-label">Dashboard</span>
+        </a>
+        <a class="sidebar-icon-btn active" href="./anggota.html" title="Profil Anggota Tim" aria-current="page">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+          <span class="sidebar-label">Profil Anggota</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-bottom-icons">
+        <div class="sidebar-connection-dot" title="Halaman Statis Profil Tim">
+          <span class="dot online"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Wrapper -->
+    <div class="main-wrapper">
+      <!-- Top Header Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="hamburger-btn" id="btnHamburger" type="button" title="Buka/Tutup Menu Navigasi">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <span class="topbar-brand-pill">TEL-U L&amp;F</span>
+          <span class="topbar-page-title">Profil Anggota Tim</span>
+        </div>
+        <div class="topbar-right">
+          <span class="topbar-faculty">S1 INFORMATIKA — TELKOM UNIVERSITY</span>
+          <a class="topbar-back-link" href="./index.html">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            <span>Kembali ke Aplikasi</span>
+          </a>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <!-- Hero Banner -->
+        <section class="team-hero" aria-label="Informasi Tim Pengembang">
+          <div class="team-hero-content">
+            <div class="team-hero-badge">
+              <span>Program Studi S1 Informatika</span>
+              <span>•</span>
+              <span>Telkom University</span>
+            </div>
+            <h1>Tim Pengembang Lost &amp; Found Tel-U</h1>
+            <p>
+              Halaman profil seluruh anggota kelompok pengembang aplikasi web
+              <strong>Lost and Found Telkom University</strong> beserta pembagian peran
+              masing-masing anggota dalam pengerjaan proyek.
+            </p>
+          </div>
+          <div class="team-hero-meta">
+            <div class="hero-stat-box">
+              <div class="hero-stat-value">4</div>
+              <div class="hero-stat-label">Anggota Tim</div>
+            </div>
+            <div class="hero-stat-box">
+              <div class="hero-stat-value">S1 IF</div>
+              <div class="hero-stat-label">Program Studi</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section Heading -->
+        <div class="section-heading">
+          <h2>Profil Seluruh Anggota Kelompok</h2>
+          <span>4 Anggota • S1 Informatika</span>
+        </div>
+
+        <!-- Member Cards Grid -->
+        <section class="member-grid" aria-label="Daftar Profil Anggota">
+          <!-- Anggota 1: Evo Abimayu -->
+          <article class="member-card">
+            <div class="member-card-accent accent-backend"></div>
+            <div class="member-card-body">
+              <div class="member-header">
+                <div class="member-avatar avatar-backend" aria-hidden="true">EA</div>
+                <div class="member-identity">
+                  <h3 class="member-name">Evo Abimayu</h3>
+                  <div class="member-nim">NIM: 103012400161</div>
+                </div>
+              </div>
+              <span class="role-badge role-backend">Back-End Developer</span>
+              <p class="member-bio">
+                Bertanggung jawab atas arsitektur server HTTP API, pengelolaan endpoint barang temuan, klaim kepemilikan, manajemen pengguna, serta penyimpanan data JSON.
+              </p>
+              <div class="member-meta-row">
+                <span class="meta-chip">S1 Informatika</span>
+                <span class="meta-chip">Node.js &amp; HTTP API</span>
+                <span class="meta-chip">JSON Storage</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Anggota 2: Putri Ayu Lestari -->
+          <article class="member-card">
+            <div class="member-card-accent accent-frontend"></div>
+            <div class="member-card-body">
+              <div class="member-header">
+                <div class="member-avatar avatar-frontend" aria-hidden="true">PA</div>
+                <div class="member-identity">
+                  <h3 class="member-name">Putri Ayu Lestari</h3>
+                  <div class="member-nim">NIM: 103012430055</div>
+                </div>
+              </div>
+              <span class="role-badge role-frontend">Front-End Developer</span>
+              <p class="member-bio">
+                Bertanggung jawab mengembangkan antarmuka web interaktif, integrasi komunikasi Fetch API dengan back-end, pengolahan form &amp; filter, serta responsivitas tampilan.
+              </p>
+              <div class="member-meta-row">
+                <span class="meta-chip">S1 Informatika</span>
+                <span class="meta-chip">HTML5 &amp; CSS3</span>
+                <span class="meta-chip">JavaScript</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Anggota 3: M. Shaquille S.A.M -->
+          <article class="member-card">
+            <div class="member-card-accent accent-uiux"></div>
+            <div class="member-card-body">
+              <div class="member-header">
+                <div class="member-avatar avatar-uiux" aria-hidden="true">MS</div>
+                <div class="member-identity">
+                  <h3 class="member-name">M. Shaquille S.A.M</h3>
+                  <div class="member-nim">NIM: 103012400225</div>
+                </div>
+              </div>
+              <span class="role-badge role-uiux">UI/UX Designer</span>
+              <p class="member-bio">
+                Bertanggung jawab merancang alur pengalaman pengguna (user flow), wireframe, sistem desain khas Telkom University, serta tata letak komponen visual aplikasi.
+              </p>
+              <div class="member-meta-row">
+                <span class="meta-chip">S1 Informatika</span>
+                <span class="meta-chip">Design System</span>
+                <span class="meta-chip">User Flow &amp; UI</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Anggota 4: Muhammad Nafiz Safaraz DA -->
+          <article class="member-card">
+            <div class="member-card-accent accent-docs"></div>
+            <div class="member-card-body">
+              <div class="member-header">
+                <div class="member-avatar avatar-docs" aria-hidden="true">MN</div>
+                <div class="member-identity">
+                  <h3 class="member-name">Muhammad Nafiz Safaraz DA</h3>
+                  <div class="member-nim">NIM: 103012430046</div>
+                </div>
+              </div>
+              <span class="role-badge role-docs">Dokumentasi</span>
+              <p class="member-bio">
+                Bertanggung jawab menyusun dokumentasi teknis sistem, spesifikasi kebutuhan, panduan penggunaan aplikasi, serta pencatatan hasil pengujian dan deployment.
+              </p>
+              <div class="member-meta-row">
+                <span class="meta-chip">S1 Informatika</span>
+                <span class="meta-chip">Technical Docs</span>
+                <span class="meta-chip">Testing &amp; Laporan</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Ringkasan Tabel Anggota -->
+        <section class="summary-table-card" aria-label="Ringkasan Daftar Anggota">
+          <div class="card-header">
+            <h2>Ringkasan Pembagian Peran Tim</h2>
+            <span class="meta-chip">Telkom University</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>NO</th>
+                  <th>NAMA LENGKAP</th>
+                  <th>NIM</th>
+                  <th>PROGRAM STUDI</th>
+                  <th>PERAN DALAM PROYEK</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1</td>
+                  <td><strong>Evo Abimayu</strong></td>
+                  <td class="nim-mono">103012400161</td>
+                  <td>S1 Informatika</td>
+                  <td><span class="role-badge role-backend">Back-End Developer</span></td>
+                </tr>
+                <tr>
+                  <td>2</td>
+                  <td><strong>Putri Ayu Lestari</strong></td>
+                  <td class="nim-mono">103012430055</td>
+                  <td>S1 Informatika</td>
+                  <td><span class="role-badge role-frontend">Front-End Developer</span></td>
+                </tr>
+                <tr>
+                  <td>3</td>
+                  <td><strong>M. Shaquille S.A.M</strong></td>
+                  <td class="nim-mono">103012400225</td>
+                  <td>S1 Informatika</td>
+                  <td><span class="role-badge role-uiux">UI/UX Designer</span></td>
+                </tr>
+                <tr>
+                  <td>4</td>
+                  <td><strong>Muhammad Nafiz Safaraz DA</strong></td>
+                  <td class="nim-mono">103012430046</td>
+                  <td>S1 Informatika</td>
+                  <td><span class="role-badge role-docs">Dokumentasi</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+          <span>© 2026 Telkom University — S1 Informatika</span>
+          <span>Crafted with ❤ by Lost &amp; Found Team</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('btnHamburger').addEventListener('click', () => {
+      document.getElementById('appShell').classList.toggle('sidebar-expanded');
+    });
+  </script>
+</body>
+</html>
