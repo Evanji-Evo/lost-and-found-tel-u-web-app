@@ -1,6 +1,6 @@
 ## A. Lost and Found — Telkom University
 
-Aplikasi web *full-stack* **Lost and Found Telkom University** yang membantu mahasiswa dan staf melaporkan, mencari, mengklaim, serta memverifikasi kepemilikan barang hilang dan temuan di lingkungan kampus secara terpusat dan terstruktur.
+Aplikasi web **Lost and Found Telkom University** yang membantu mahasiswa dan staf melaporkan, mencari, mengklaim, serta memverifikasi kepemilikan barang hilang dan temuan di lingkungan kampus secara terpusat dan terstruktur.
 
 ---
 
