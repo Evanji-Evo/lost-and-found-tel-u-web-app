@@ -1,13 +1,14 @@
 const { sendJson } = require('../router');
+const { sanitizeUser } = require('../authUtils');
 const { enrichItem } = require('./itemsHandler');
 const { getSortedJoinedClaims } = require('./claimsHandler');
 
 function getDashboard(req, res, store) {
   const items = Object.values(store.state.items).map((item) =>
-    enrichItem(item, store.state.claims)
+    enrichItem(item, store.state.claims, store.state.users)
   );
   const claims = getSortedJoinedClaims(store.state);
-  const users = Object.values(store.state.users);
+  const users = Object.values(store.state.users).map(sanitizeUser);
 
   const totalBarangTemuan = items.length;
   const tersedia = items.filter((item) => item.status === 'Tersedia').length;

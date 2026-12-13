@@ -30,17 +30,18 @@ function createTestContext() {
   });
 }
 
-async function requestJson(baseUrl, method, urlPath, body) {
+async function requestJson(baseUrl, method, urlPath, body, extraHeaders = {}) {
   const res = await fetch(`${baseUrl}${urlPath}`, {
     method,
     headers: {
       Accept: 'application/json',
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...extraHeaders,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const data = await res.json();
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 }
 
 test('Fitur 1: Manajemen Pengguna (CRUD via HTTP) & validasi duplikat NIM/NIP', async () => {
@@ -236,17 +237,200 @@ test('Fitur 3, 4 & 5: Klaim, Pencegahan Klaim Ganda, Verifikasi Otomatis, Joined
   }
 });
 
-test('HTTP server melayani front-end HTML, CSS, dan JS', async () => {
+test('HTTP server melayani front-end multi-halaman HTML, CSS, dan modul JS', async () => {
   const ctx = await createTestContext();
   try {
-    const htmlRes = await fetch(`${ctx.baseUrl}/`);
-    assert.equal(htmlRes.status, 200);
-    assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
-    const html = await htmlRes.text();
-    assert.match(html, /Lost .* Found.*Telkom University/);
+    const pagePaths = [
+      '/',
+      '/login',
+      '/login.html',
+      '/tambah-barang',
+      '/tambah-barang.html',
+      '/edit-post',
+      '/edit-post.html',
+      '/manage-barang',
+      '/manage-barang.html',
+      '/profil-pengguna',
+      '/profil-pengguna.html',
+    ];
 
-    const jsRes = await fetch(`${ctx.baseUrl}/app.js`);
-    assert.equal(jsRes.status, 200);
+    for (const p of pagePaths) {
+      const htmlRes = await fetch(`${ctx.baseUrl}${p}`);
+      assert.equal(htmlRes.status, 200, `Halaman ${p} harus mengembalikan HTTP 200`);
+      assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
+      const html = await htmlRes.text();
+      assert.match(html, /Telkom University/);
+    }
+
+    const assetPaths = [
+      '/styles.css',
+      '/js/common.js',
+      '/js/login.js',
+      '/js/dashboard.js',
+      '/js/tambah-barang.js',
+      '/js/edit-post.js',
+      '/js/manage-barang.js',
+      '/js/profil-pengguna.js',
+    ];
+
+    for (const asset of assetPaths) {
+      const assetRes = await fetch(`${ctx.baseUrl}${asset}`);
+      assert.equal(assetRes.status, 200, `Aset ${asset} harus mengembalikan HTTP 200`);
+    }
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Fitur Login SSO Telkom University (validasi domain, sesi token & cookie, aktivasi, logout)', async () => {
+  const ctx = await createTestContext();
+  try {
+    // Belum login -> /api/auth/me mengembalikan 401
+    const unauthRes = await requestJson(ctx.baseUrl, 'GET', '/api/auth/me');
+    assert.equal(unauthRes.status, 401);
+
+    // Tolak email non-Telkom University
+    const nonTeluRes = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/login', {
+      identifier: 'budi@gmail.com',
+      password: 'telu1234',
+    });
+    assert.equal(nonTeluRes.status, 400);
+
+    // Tolak password salah
+    const wrongPassRes = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/login', {
+      identifier: 'budisantoso@student.telkomuniversity.ac.id',
+      password: 'passwordsalah',
+    });
+    assert.equal(wrongPassRes.status, 401);
+
+    // Login berhasil dengan akun SSO Mahasiswa
+    const loginRes = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/login', {
+      identifier: 'budisantoso@student.telkomuniversity.ac.id',
+      password: 'telu1234',
+    });
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.data.success, true);
+    assert.ok(loginRes.data.data.token);
+    assert.equal(loginRes.data.data.user.ssoEmail, 'budisantoso@student.telkomuniversity.ac.id');
+    assert.equal(loginRes.data.data.user.passwordHash, undefined);
+    const setCookie = loginRes.headers.get('set-cookie') || '';
+    assert.match(setCookie, /lf_telu_session=/);
+
+    const token = loginRes.data.data.token;
+
+    // Cek sesi via Bearer token
+    const meBearer = await requestJson(ctx.baseUrl, 'GET', '/api/auth/me', undefined, {
+      Authorization: `Bearer ${token}`,
+    });
+    assert.equal(meBearer.status, 200);
+    assert.equal(meBearer.data.data.authenticated, true);
+    assert.equal(meBearer.data.data.user.nimNip, '1301220042');
+
+    // Cek sesi via Cookie
+    const cookiePair = setCookie.split(';')[0];
+    const meCookie = await requestJson(ctx.baseUrl, 'GET', '/api/auth/me', undefined, {
+      Cookie: cookiePair,
+    });
+    assert.equal(meCookie.status, 200);
+    assert.equal(meCookie.data.data.user.id, 'USR-001');
+
+    // Logout mencabut token sesi
+    const logoutRes = await requestJson(ctx.baseUrl, 'POST', '/api/auth/logout', undefined, {
+      Authorization: `Bearer ${token}`,
+    });
+    assert.equal(logoutRes.status, 200);
+
+    const afterLogout = await requestJson(ctx.baseUrl, 'GET', '/api/auth/me', undefined, {
+      Authorization: `Bearer ${token}`,
+    });
+    assert.equal(afterLogout.status, 401);
+
+    // Aktivasi/registrasi akun SSO Staf baru
+    const badDomainReg = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/register', {
+      ssoEmail: 'dosen@yahoo.com',
+      nimNip: '1988010101',
+      nama: 'Dosen Baru',
+      peran: 'Staf',
+      kontak: '0811-2233-4455',
+      password: 'secret123',
+    });
+    assert.equal(badDomainReg.status, 400);
+
+    const regRes = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/register', {
+      ssoEmail: 'andi.wijaya@telkomuniversity.ac.id',
+      nimNip: '1988010101',
+      nama: 'Andi Wijaya',
+      peran: 'Staf',
+      kontak: '0811-2233-4455',
+      password: 'secret123',
+    });
+    assert.equal(regRes.status, 201);
+    assert.ok(regRes.data.data.token);
+    assert.equal(regRes.data.data.user.peran, 'Staf');
+    assert.equal(regRes.data.data.user.passwordHash, undefined);
+
+    // Login ulang dengan akun SSO yang baru diaktivasi
+    const reLogin = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/login', {
+      identifier: 'andi.wijaya@telkomuniversity.ac.id',
+      password: 'secret123',
+    });
+    assert.equal(reLogin.status, 200);
+    assert.equal(reLogin.data.data.user.nama, 'Andi Wijaya');
+    assert.equal(reLogin.data.data.session.provider, 'SSO Telkom University');
+    assert.equal(reLogin.data.data.session.authMethod, 'sso_telu');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Fitur Login Reguler (Akun Aplikasi) & pemisahan dengan opsi SSO Telkom University', async () => {
+  const ctx = await createTestContext();
+  try {
+    // Daftar akun aplikasi reguler dengan email umum (non-Tel-U)
+    const regLocal = await requestJson(ctx.baseUrl, 'POST', '/api/auth/register', {
+      nimNip: '1301228888',
+      nama: 'Dimas Pratama',
+      peran: 'Mahasiswa',
+      email: 'dimas.pratama@gmail.com',
+      kontak: '0819-8888-7777',
+      password: 'password123',
+    });
+    assert.equal(regLocal.status, 201);
+    assert.equal(regLocal.data.data.session.provider, 'Akun Aplikasi');
+    assert.equal(regLocal.data.data.session.authMethod, 'local');
+    assert.equal(regLocal.data.data.user.passwordHash, undefined);
+
+    // Login reguler memakai NIM/NIP berhasil
+    const loginByNim = await requestJson(ctx.baseUrl, 'POST', '/api/auth/login', {
+      identifier: '1301228888',
+      password: 'password123',
+    });
+    assert.equal(loginByNim.status, 200);
+    assert.equal(loginByNim.data.data.user.nama, 'Dimas Pratama');
+    assert.equal(loginByNim.data.data.session.provider, 'Akun Aplikasi');
+
+    // Login reguler memakai email umum berhasil
+    const loginByEmail = await requestJson(ctx.baseUrl, 'POST', '/api/auth/login', {
+      identifier: 'dimas.pratama@gmail.com',
+      password: 'password123',
+    });
+    assert.equal(loginByEmail.status, 200);
+    assert.ok(loginByEmail.data.data.token);
+
+    // Akun non-SSO ditolak jika mencoba login lewat opsi SSO Telkom University
+    const trySsoWithGmail = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/login', {
+      identifier: 'dimas.pratama@gmail.com',
+      password: 'password123',
+    });
+    assert.equal(trySsoWithGmail.status, 400);
+
+    // Cek /api/auth/me untuk sesi akun aplikasi
+    const meLocal = await requestJson(ctx.baseUrl, 'GET', '/api/auth/me', undefined, {
+      Authorization: `Bearer ${loginByEmail.data.data.token}`,
+    });
+    assert.equal(meLocal.status, 200);
+    assert.equal(meLocal.data.data.session.provider, 'Akun Aplikasi');
+    assert.equal(meLocal.data.data.user.nimNip, '1301228888');
   } finally {
     await ctx.cleanup();
   }
@@ -285,6 +469,197 @@ test('Flow Tambah Barang (judul+foto+deskripsi), Ajukan Kepemilikan, dan Manage 
     const claimAfterSync = await requestJson(ctx.baseUrl, 'GET', `/api/claims/${newClaimId}`);
     assert.equal(claimAfterSync.status, 200);
     assert.equal(claimAfterSync.data.data.status, 'Barang Dikembalikan');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Fitur Edit Post: pengguna bisa mengedit postingannya sendiri dan ditolak mengedit postingan orang lain', async () => {
+  const ctx = await createTestContext();
+  try {
+    // Login sebagai Budi (USR-001)
+    const budiLogin = await requestJson(ctx.baseUrl, 'POST', '/api/auth/login', {
+      identifier: '1301220042',
+      password: 'telu1234',
+    });
+    assert.equal(budiLogin.status, 200);
+    const budiHeaders = { Authorization: `Bearer ${budiLogin.data.data.token}` };
+
+    // Login sebagai Siti (USR-002)
+    const sitiLogin = await requestJson(ctx.baseUrl, 'POST', '/api/auth/login', {
+      identifier: '1301223108',
+      password: 'telu1234',
+    });
+    assert.equal(sitiLogin.status, 200);
+    const sitiHeaders = { Authorization: `Bearer ${sitiLogin.data.data.token}` };
+
+    // Budi membuat postingan baru -> otomatis tercatat createdByUserId = USR-001
+    const createRes = await requestJson(
+      ctx.baseUrl,
+      'POST',
+      '/api/items',
+      {
+        namaBarang: 'Kunci Motor Honda Typo',
+        kategori: 'Aksesoris',
+        lokasiDitemukan: 'Parkiran TULT',
+        deskripsi: 'Gantungan warna biru',
+      },
+      budiHeaders
+    );
+    assert.equal(createRes.status, 201);
+    const postId = createRes.data.data.id;
+    assert.equal(createRes.data.data.createdByUserId, 'USR-001');
+    assert.equal(createRes.data.data.pelapor.nama, 'Budi Santoso');
+
+    // GET /api/items?mine=true hanya mengembalikan postingan milik Budi
+    const budiPostsRes = await requestJson(ctx.baseUrl, 'GET', '/api/items?mine=true', undefined, budiHeaders);
+    assert.equal(budiPostsRes.status, 200);
+    assert.ok(budiPostsRes.data.data.some((p) => p.id === postId));
+    assert.ok(budiPostsRes.data.data.every((p) => p.createdByUserId === 'USR-001'));
+
+    // Budi mengedit postingannya sendiri -> 200 OK
+    const editOwnRes = await requestJson(
+      ctx.baseUrl,
+      'PUT',
+      `/api/items/${postId}`,
+      {
+        namaBarang: 'Kunci Motor Honda Beat',
+        kategori: 'Aksesoris',
+        lokasiDitemukan: 'Parkiran TULT Lt. Dasar',
+        tanggalDitemukan: '2026-12-10',
+        deskripsi: 'Gantungan warna biru bertuliskan Tel-U',
+      },
+      budiHeaders
+    );
+    assert.equal(editOwnRes.status, 200);
+    assert.equal(editOwnRes.data.data.namaBarang, 'Kunci Motor Honda Beat');
+    assert.equal(editOwnRes.data.data.lokasiDitemukan, 'Parkiran TULT Lt. Dasar');
+
+    // Siti mencoba mengedit postingan milik Budi -> ditolak 403 Forbidden
+    const editOthersRes = await requestJson(
+      ctx.baseUrl,
+      'PUT',
+      `/api/items/${postId}`,
+      {
+        namaBarang: 'Coba Ubah Post Orang Lain',
+      },
+      sitiHeaders
+    );
+    assert.equal(editOthersRes.status, 403);
+
+    // Pastikan data postingan Budi tetap utuh
+    const verifyRes = await requestJson(ctx.baseUrl, 'GET', `/api/items/${postId}`);
+    assert.equal(verifyRes.status, 200);
+    assert.equal(verifyRes.data.data.namaBarang, 'Kunci Motor Honda Beat');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Hak Akses (Privilege): Administrator vs Normal User untuk Manage Barang (edit, ubah status, hapus)', async () => {
+  const ctx = await createTestContext();
+  try {
+    // Login sebagai Normal User (USR-001 Budi)
+    const userLogin = await requestJson(ctx.baseUrl, 'POST', '/api/auth/login', {
+      identifier: '1301220042',
+      password: 'telu1234',
+    });
+    assert.equal(userLogin.status, 200);
+    assert.equal(userLogin.data.data.user.privilege, 'user');
+    const userHeaders = { Authorization: `Bearer ${userLogin.data.data.token}` };
+
+    // Login sebagai Administrator (USR-003 Rizky)
+    const adminLogin = await requestJson(ctx.baseUrl, 'POST', '/api/auth/sso/login', {
+      identifier: 'rizkyhidayat@telkomuniversity.ac.id',
+      password: 'telu1234',
+    });
+    assert.equal(adminLogin.status, 200);
+    assert.equal(adminLogin.data.data.user.privilege, 'administrator');
+    const adminHeaders = { Authorization: `Bearer ${adminLogin.data.data.token}` };
+
+    // Normal User membuat post sendiri
+    const createdPost = await requestJson(
+      ctx.baseUrl,
+      'POST',
+      '/api/items',
+      {
+        namaBarang: 'Payung Lipat Hitam',
+        kategori: 'Lainnya',
+        lokasiDitemukan: 'Gedung Bangkit',
+        deskripsi: 'Payung lipat otomatis',
+      },
+      userHeaders
+    );
+    assert.equal(createdPost.status, 201);
+    const postId = createdPost.data.data.id;
+
+    // Normal User TIDAK BOLEH mengubah status post (403)
+    const userStatusRes = await requestJson(
+      ctx.baseUrl,
+      'PUT',
+      `/api/items/${postId}`,
+      { status: 'Barang Dikembalikan' },
+      userHeaders
+    );
+    assert.equal(userStatusRes.status, 403);
+
+    // Normal User TIDAK BOLEH menghapus post (403)
+    const userDeleteRes = await requestJson(
+      ctx.baseUrl,
+      'DELETE',
+      `/api/items/${postId}`,
+      undefined,
+      userHeaders
+    );
+    assert.equal(userDeleteRes.status, 403);
+
+    // Normal User TIDAK BOLEH menaikkan hak akses menjadi administrator (403)
+    const userEscalateRes = await requestJson(
+      ctx.baseUrl,
+      'PUT',
+      '/api/users/USR-001',
+      { privilege: 'administrator' },
+      userHeaders
+    );
+    assert.equal(userEscalateRes.status, 403);
+
+    // Administrator BOLEH mengedit post milik Normal User (200)
+    const adminEditRes = await requestJson(
+      ctx.baseUrl,
+      'PUT',
+      `/api/items/${postId}`,
+      {
+        namaBarang: 'Payung Lipat Hitam (Terkonfirmasi Admin)',
+        lokasiDitemukan: 'Gedung Bangkit Lt. 1',
+      },
+      adminHeaders
+    );
+    assert.equal(adminEditRes.status, 200);
+    assert.equal(adminEditRes.data.data.namaBarang, 'Payung Lipat Hitam (Terkonfirmasi Admin)');
+
+    // Administrator BOLEH mengubah status post (200)
+    const adminStatusRes = await requestJson(
+      ctx.baseUrl,
+      'PUT',
+      `/api/items/${postId}`,
+      { status: 'Barang Dikembalikan' },
+      adminHeaders
+    );
+    assert.equal(adminStatusRes.status, 200);
+    assert.equal(adminStatusRes.data.data.status, 'Barang Dikembalikan');
+
+    // Administrator BOLEH menghapus post (200)
+    const adminDeleteRes = await requestJson(
+      ctx.baseUrl,
+      'DELETE',
+      `/api/items/${postId}`,
+      undefined,
+      adminHeaders
+    );
+    assert.equal(adminDeleteRes.status, 200);
+
+    const checkDeleted = await requestJson(ctx.baseUrl, 'GET', `/api/items/${postId}`);
+    assert.equal(checkDeleted.status, 404);
   } finally {
     await ctx.cleanup();
   }

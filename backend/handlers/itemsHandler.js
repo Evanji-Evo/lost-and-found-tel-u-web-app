@@ -1,4 +1,5 @@
 const { sendJson, sendError, readJsonBody } = require('../router');
+const { extractSessionToken, isAdministrator } = require('../authUtils');
 
 const VALID_ITEM_STATUSES = ['Tersedia', 'Barang Dikembalikan'];
 
@@ -6,7 +7,16 @@ function sanitizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function enrichItem(item, claimsMap) {
+function getAuthenticatedUser(req, store) {
+  const token = extractSessionToken(req);
+  if (!token) return null;
+  const session = (store.state.sessions || {})[token];
+  if (!session) return null;
+  if (new Date(session.expiresAt).getTime() <= Date.now()) return null;
+  return store.state.users[session.userId] || null;
+}
+
+function enrichItem(item, claimsMap, usersMap = {}) {
   const claims = Object.values(claimsMap);
   const pendingClaim = claims.find(
     (c) => c.itemId === item.id && c.status === 'Menunggu Verifikasi'
@@ -15,8 +25,19 @@ function enrichItem(item, claimsMap) {
     (c) => c.itemId === item.id && c.status === 'Barang Dikembalikan'
   );
 
+  const author = item.createdByUserId ? usersMap[item.createdByUserId] || null : null;
+
   return {
     ...item,
+    createdByUserId: item.createdByUserId || null,
+    pelapor: author
+      ? {
+          id: author.id,
+          nama: author.nama,
+          nimNip: author.nimNip,
+          peran: author.peran || 'Mahasiswa',
+        }
+      : null,
     hasPendingClaim: Boolean(pendingClaim),
     activeClaimId: pendingClaim ? pendingClaim.id : returnedClaim ? returnedClaim.id : null,
   };
@@ -26,10 +47,19 @@ function listItems(req, res, store, url) {
   const search = sanitizeString(url.searchParams.get('search') || '').toLowerCase();
   const kategori = sanitizeString(url.searchParams.get('kategori') || '');
   const status = sanitizeString(url.searchParams.get('status') || '');
+  const createdByFilter = sanitizeString(url.searchParams.get('createdByUserId') || '');
+  const mineOnly = url.searchParams.get('mine') === 'true';
+  const sessionUser = mineOnly ? getAuthenticatedUser(req, store) : null;
 
   const allItems = Object.values(store.state.items);
   const filtered = allItems
     .filter((item) => {
+      if (mineOnly) {
+        if (!sessionUser || item.createdByUserId !== sessionUser.id) return false;
+      }
+      if (createdByFilter && item.createdByUserId !== createdByFilter) {
+        return false;
+      }
       if (search) {
         const hay = `${item.id} ${item.namaBarang} ${item.lokasiDitemukan} ${item.kategori} ${item.deskripsi || ''}`.toLowerCase();
         if (!hay.includes(search)) return false;
@@ -49,7 +79,7 @@ function listItems(req, res, store, url) {
       }
       return true;
     })
-    .map((item) => enrichItem(item, store.state.claims));
+    .map((item) => enrichItem(item, store.state.claims, store.state.users));
 
   sendJson(res, 200, {
     success: true,
@@ -66,12 +96,13 @@ function getItemById(req, res, store, params) {
   }
   return sendJson(res, 200, {
     success: true,
-    data: enrichItem(item, store.state.claims),
+    data: enrichItem(item, store.state.claims, store.state.users),
   });
 }
 
 async function createItem(req, res, store) {
   const body = await readJsonBody(req);
+  const sessionUser = getAuthenticatedUser(req, store);
   const namaBarang = sanitizeString(body.namaBarang || body.judul);
   const kategori = sanitizeString(body.kategori) || 'Lainnya';
   const lokasiDitemukan = sanitizeString(body.lokasiDitemukan) || 'Kampus Telkom University';
@@ -79,6 +110,7 @@ async function createItem(req, res, store) {
   const deskripsi = sanitizeString(body.deskripsi);
   const foto = typeof body.foto === 'string' ? body.foto.trim() : '';
   const status = sanitizeString(body.status) || 'Tersedia';
+  const createdByUserId = sessionUser ? sessionUser.id : sanitizeString(body.createdByUserId) || null;
 
   if (!namaBarang) {
     return sendError(res, 400, 'Judul / nama barang wajib diisi.');
@@ -103,6 +135,7 @@ async function createItem(req, res, store) {
     deskripsi,
     foto,
     status,
+    createdByUserId,
     createdAt: now,
     updatedAt: now,
   };
@@ -113,7 +146,7 @@ async function createItem(req, res, store) {
   return sendJson(res, 201, {
     success: true,
     message: 'Barang berhasil ditambahkan ke list.',
-    data: enrichItem(newItem, store.state.claims),
+    data: enrichItem(newItem, store.state.claims, store.state.users),
   });
 }
 
@@ -124,6 +157,40 @@ async function updateItem(req, res, store, params) {
   }
 
   const body = await readJsonBody(req);
+  const sessionUser = getAuthenticatedUser(req, store);
+
+  const isContentEdit =
+    body.namaBarang !== undefined ||
+    body.judul !== undefined ||
+    body.kategori !== undefined ||
+    body.lokasiDitemukan !== undefined ||
+    body.tanggalDitemukan !== undefined ||
+    body.deskripsi !== undefined ||
+    body.foto !== undefined;
+
+  const status = body.status !== undefined ? sanitizeString(body.status) : existing.status;
+  const statusChanged = body.status !== undefined && status !== existing.status;
+
+  // Kontrol hak akses (RBAC):
+  // - Administrator dapat mengedit postingan siapa saja dan mengubah status barang
+  // - Normal user hanya dapat mengedit konten postingan miliknya sendiri & tidak boleh mengubah status barang
+  if (sessionUser && !isAdministrator(sessionUser)) {
+    if (statusChanged) {
+      return sendError(
+        res,
+        403,
+        'Akses ditolak: Hanya Administrator yang dapat mengubah status barang.'
+      );
+    }
+    if (isContentEdit && existing.createdByUserId !== sessionUser.id) {
+      return sendError(
+        res,
+        403,
+        'Akses ditolak: Anda hanya dapat mengedit postingan milik Anda sendiri.'
+      );
+    }
+  }
+
   const namaBarang =
     body.namaBarang !== undefined || body.judul !== undefined
       ? sanitizeString(body.namaBarang ?? body.judul)
@@ -135,7 +202,6 @@ async function updateItem(req, res, store, params) {
     body.tanggalDitemukan !== undefined ? sanitizeString(body.tanggalDitemukan) : existing.tanggalDitemukan;
   const deskripsi = body.deskripsi !== undefined ? sanitizeString(body.deskripsi) : existing.deskripsi || '';
   const foto = body.foto !== undefined ? (typeof body.foto === 'string' ? body.foto.trim() : '') : existing.foto || '';
-  const status = body.status !== undefined ? sanitizeString(body.status) : existing.status;
 
   if (!namaBarang || !kategori || !lokasiDitemukan || !tanggalDitemukan) {
     return sendError(
@@ -182,10 +248,15 @@ async function updateItem(req, res, store, params) {
 
   store.save();
 
+  const message =
+    isContentEdit && !statusChanged
+      ? `Postingan '${updated.namaBarang}' (${updated.id}) berhasil diperbarui.`
+      : `Status barang '${updated.namaBarang}' berhasil diubah menjadi ${updated.status}.`;
+
   return sendJson(res, 200, {
     success: true,
-    message: `Status barang '${updated.namaBarang}' berhasil diubah menjadi ${updated.status}.`,
-    data: enrichItem(updated, store.state.claims),
+    message,
+    data: enrichItem(updated, store.state.claims, store.state.users),
   });
 }
 
@@ -193,6 +264,15 @@ function deleteItem(req, res, store, params) {
   const existing = store.state.items[params.id];
   if (!existing) {
     return sendError(res, 404, `Barang dengan ID '${params.id}' tidak ditemukan.`);
+  }
+
+  const sessionUser = getAuthenticatedUser(req, store);
+  if (sessionUser && !isAdministrator(sessionUser)) {
+    return sendError(
+      res,
+      403,
+      'Akses ditolak: Hanya Administrator yang dapat menghapus barang dari daftar.'
+    );
   }
 
   for (const [claimId, claim] of Object.entries(store.state.claims)) {

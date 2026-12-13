@@ -1,20 +1,56 @@
 const { sendJson, sendError, readJsonBody } = require('../router');
+const {
+  DEFAULT_SEED_PASSWORD,
+  VALID_PRIVILEGES,
+  normalizePrivilege,
+  isAdministrator,
+  extractSessionToken,
+  hashPassword,
+  isAllowedTeluEmail,
+  buildDefaultSsoEmail,
+  extractSsoUsername,
+  sanitizeUser,
+} = require('../authUtils');
 
 function sanitizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function getAuthenticatedUser(req, store) {
+  const token = extractSessionToken(req);
+  if (!token) return null;
+  const session = (store.state.sessions || {})[token];
+  if (!session) return null;
+  if (new Date(session.expiresAt).getTime() <= Date.now()) return null;
+  return store.state.users[session.userId] || null;
+}
+
+function generateUniqueSsoEmail(store, nama, nimNip, peran) {
+  let candidate = buildDefaultSsoEmail(nama, nimNip, peran);
+  const exists = (email) =>
+    Object.values(store.state.users).some((u) => (u.ssoEmail || '').toLowerCase() === email);
+
+  if (!exists(candidate)) return candidate;
+  const [local, domain] = candidate.split('@');
+  const suffix = nimNip.replace(/[^a-z0-9]/gi, '').slice(-4) || Date.now().toString().slice(-4);
+  candidate = `${local}${suffix}@${domain}`;
+  return candidate;
+}
+
 function listUsers(req, res, store, url) {
   const search = sanitizeString(url.searchParams.get('search') || '').toLowerCase();
-  const users = Object.values(store.state.users).filter((user) => {
-    if (!search) return true;
-    return (
-      user.nama.toLowerCase().includes(search) ||
-      user.nimNip.toLowerCase().includes(search) ||
-      user.kontak.toLowerCase().includes(search) ||
-      (user.peran || '').toLowerCase().includes(search)
-    );
-  });
+  const users = Object.values(store.state.users)
+    .filter((user) => {
+      if (!search) return true;
+      return (
+        user.nama.toLowerCase().includes(search) ||
+        user.nimNip.toLowerCase().includes(search) ||
+        user.kontak.toLowerCase().includes(search) ||
+        (user.peran || '').toLowerCase().includes(search) ||
+        (user.ssoEmail || '').toLowerCase().includes(search)
+      );
+    })
+    .map(sanitizeUser);
 
   sendJson(res, 200, {
     success: true,
@@ -30,16 +66,20 @@ function getUserById(req, res, store, params) {
   }
   return sendJson(res, 200, {
     success: true,
-    data: user,
+    data: sanitizeUser(user),
   });
 }
 
 async function createUser(req, res, store) {
   const body = await readJsonBody(req);
+  const sessionUser = getAuthenticatedUser(req, store);
   const nimNip = sanitizeString(body.nimNip);
   const nama = sanitizeString(body.nama);
   const kontak = sanitizeString(body.kontak);
   const peran = sanitizeString(body.peran) || 'Mahasiswa';
+  const rawPrivilege = sanitizeString(body.privilege).toLowerCase();
+  const rawSsoEmail = sanitizeString(body.ssoEmail).toLowerCase();
+  const password = typeof body.password === 'string' ? body.password : '';
 
   if (!nimNip || !nama || !kontak) {
     return sendError(res, 400, 'Field nimNip, nama, dan kontak wajib diisi.');
@@ -49,11 +89,45 @@ async function createUser(req, res, store) {
     return sendError(res, 400, "Field peran harus bernilai 'Mahasiswa' atau 'Staf'.");
   }
 
+  if (rawPrivilege && !VALID_PRIVILEGES.includes(rawPrivilege)) {
+    return sendError(res, 400, "Field privilege harus bernilai 'administrator' atau 'user'.");
+  }
+
+  const privilege = rawPrivilege || (sessionUser && !isAdministrator(sessionUser) ? 'user' : normalizePrivilege(null, peran));
+
+  if (sessionUser && !isAdministrator(sessionUser) && privilege === 'administrator') {
+    return sendError(res, 403, 'Akses ditolak: Hanya Administrator yang dapat membuat akun Administrator.');
+  }
+
+  if (password && password.length < 6) {
+    return sendError(res, 400, 'Password SSO minimal terdiri dari 6 karakter.');
+  }
+
   const duplicate = Object.values(store.state.users).find(
     (u) => u.nimNip.toLowerCase() === nimNip.toLowerCase()
   );
   if (duplicate) {
     return sendError(res, 409, `NIM/NIP '${nimNip}' sudah terdaftar atas nama ${duplicate.nama}.`);
+  }
+
+  let ssoEmail;
+  if (rawSsoEmail) {
+    if (!isAllowedTeluEmail(rawSsoEmail)) {
+      return sendError(
+        res,
+        400,
+        'Email SSO harus menggunakan domain @student.telkomuniversity.ac.id atau @telkomuniversity.ac.id.'
+      );
+    }
+    const dupEmail = Object.values(store.state.users).find(
+      (u) => (u.ssoEmail || '').toLowerCase() === rawSsoEmail
+    );
+    if (dupEmail) {
+      return sendError(res, 409, `Email SSO '${rawSsoEmail}' sudah terdaftar.`);
+    }
+    ssoEmail = rawSsoEmail;
+  } else {
+    ssoEmail = generateUniqueSsoEmail(store, nama, nimNip, peran);
   }
 
   const now = new Date().toISOString();
@@ -63,7 +137,11 @@ async function createUser(req, res, store) {
     nimNip,
     nama,
     peran,
+    privilege,
     kontak,
+    ssoEmail,
+    ssoUsername: extractSsoUsername(ssoEmail),
+    passwordHash: hashPassword(password || DEFAULT_SEED_PASSWORD),
     createdAt: now,
     updatedAt: now,
   };
@@ -74,7 +152,7 @@ async function createUser(req, res, store) {
   return sendJson(res, 201, {
     success: true,
     message: 'Pengguna berhasil didaftarkan.',
-    data: newUser,
+    data: sanitizeUser(newUser),
   });
 }
 
@@ -85,10 +163,16 @@ async function updateUser(req, res, store, params) {
   }
 
   const body = await readJsonBody(req);
+  const sessionUser = getAuthenticatedUser(req, store);
   const nimNip = body.nimNip !== undefined ? sanitizeString(body.nimNip) : existing.nimNip;
   const nama = body.nama !== undefined ? sanitizeString(body.nama) : existing.nama;
   const kontak = body.kontak !== undefined ? sanitizeString(body.kontak) : existing.kontak;
   const peran = body.peran !== undefined ? sanitizeString(body.peran) : existing.peran || 'Mahasiswa';
+  const existingPrivilege = normalizePrivilege(existing.privilege, existing.peran);
+  const rawPrivilege = body.privilege !== undefined ? sanitizeString(body.privilege).toLowerCase() : '';
+  const nextSsoEmail =
+    body.ssoEmail !== undefined ? sanitizeString(body.ssoEmail).toLowerCase() : existing.ssoEmail;
+  const newPassword = typeof body.password === 'string' ? body.password : '';
 
   if (!nimNip || !nama || !kontak) {
     return sendError(res, 400, 'Field nimNip, nama, dan kontak tidak boleh kosong.');
@@ -98,6 +182,27 @@ async function updateUser(req, res, store, params) {
     return sendError(res, 400, "Field peran harus bernilai 'Mahasiswa' atau 'Staf'.");
   }
 
+  if (body.privilege !== undefined && !VALID_PRIVILEGES.includes(rawPrivilege)) {
+    return sendError(res, 400, "Field privilege harus bernilai 'administrator' atau 'user'.");
+  }
+
+  const nextPrivilege = body.privilege !== undefined ? rawPrivilege : existingPrivilege;
+  if (sessionUser && !isAdministrator(sessionUser) && nextPrivilege !== existingPrivilege) {
+    return sendError(res, 403, 'Akses ditolak: Hanya Administrator yang dapat mengubah hak akses akun.');
+  }
+
+  if (nextSsoEmail && !isAllowedTeluEmail(nextSsoEmail)) {
+    return sendError(
+      res,
+      400,
+      'Email SSO harus menggunakan domain @student.telkomuniversity.ac.id atau @telkomuniversity.ac.id.'
+    );
+  }
+
+  if (newPassword && newPassword.length < 6) {
+    return sendError(res, 400, 'Password SSO minimal terdiri dari 6 karakter.');
+  }
+
   const duplicate = Object.values(store.state.users).find(
     (u) => u.id !== params.id && u.nimNip.toLowerCase() === nimNip.toLowerCase()
   );
@@ -105,12 +210,25 @@ async function updateUser(req, res, store, params) {
     return sendError(res, 409, `NIM/NIP '${nimNip}' sudah digunakan oleh pengguna lain.`);
   }
 
+  if (nextSsoEmail) {
+    const dupEmail = Object.values(store.state.users).find(
+      (u) => u.id !== params.id && (u.ssoEmail || '').toLowerCase() === nextSsoEmail
+    );
+    if (dupEmail) {
+      return sendError(res, 409, `Email SSO '${nextSsoEmail}' sudah digunakan oleh pengguna lain.`);
+    }
+  }
+
   const updated = {
     ...existing,
     nimNip,
     nama,
     peran,
+    privilege: nextPrivilege,
     kontak,
+    ssoEmail: nextSsoEmail || existing.ssoEmail,
+    ssoUsername: extractSsoUsername(nextSsoEmail || existing.ssoEmail),
+    passwordHash: newPassword ? hashPassword(newPassword) : existing.passwordHash,
     updatedAt: new Date().toISOString(),
   };
 
@@ -120,7 +238,7 @@ async function updateUser(req, res, store, params) {
   return sendJson(res, 200, {
     success: true,
     message: 'Profil pengguna berhasil diperbarui.',
-    data: updated,
+    data: sanitizeUser(updated),
   });
 }
 
@@ -146,13 +264,20 @@ function deleteUser(req, res, store, params) {
     }
   }
 
+  // Clean up any active SSO sessions belonging to deleted user
+  for (const [token, session] of Object.entries(store.state.sessions || {})) {
+    if (session && session.userId === params.id) {
+      delete store.state.sessions[token];
+    }
+  }
+
   delete store.state.users[params.id];
   store.save();
 
   return sendJson(res, 200, {
     success: true,
     message: `Pengguna '${existing.nama}' (${existing.nimNip}) berhasil dihapus.`,
-    data: existing,
+    data: sanitizeUser(existing),
   });
 }
 

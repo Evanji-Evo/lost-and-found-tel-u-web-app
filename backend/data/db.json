@@ -4,6 +4,7 @@
     "item": 4,
     "claim": 101
   },
+  "sessions": {},
   "users": {
     "USR-001": {
       "id": "USR-001",
@@ -12,7 +13,11 @@
       "peran": "Mahasiswa",
       "kontak": "0812-3456-7890",
       "createdAt": "2026-11-18T08:00:00.000Z",
-      "updatedAt": "2026-11-18T08:00:00.000Z"
+      "updatedAt": "2026-11-18T08:00:00.000Z",
+      "ssoEmail": "budisantoso@student.telkomuniversity.ac.id",
+      "ssoUsername": "budisantoso",
+      "passwordHash": "scrypt:e0463ac5e1a862b7483c44c158774e48:85fad0dd8d08793cd638b9718c8158a0b40343a85a335b2e2bd92337947aef22480ee0ba3420108a45fc476659eeca113d3ef780e5ce641fc548b635ab311c07",
+      "privilege": "user"
     },
     "USR-002": {
       "id": "USR-002",
@@ -21,7 +26,11 @@
       "peran": "Mahasiswa",
       "kontak": "0857-9910-2231",
       "createdAt": "2026-11-19T09:15:00.000Z",
-      "updatedAt": "2026-11-19T09:15:00.000Z"
+      "updatedAt": "2026-11-19T09:15:00.000Z",
+      "ssoEmail": "sitirahma@student.telkomuniversity.ac.id",
+      "ssoUsername": "sitirahma",
+      "passwordHash": "scrypt:fcca522a5276c5073792164bddfa7c4a:3332e7ed0f278e7471b76cc3fb3db54adf5292b54ebb509c8cbd8372c88f3739b68a21d7c873a0b0ed7c7cd490e4c571965c55513e6ee4d82a61a48f0f9db6fa",
+      "privilege": "user"
     },
     "USR-003": {
       "id": "USR-003",
@@ -30,7 +39,11 @@
       "peran": "Staf",
       "kontak": "0821-4401-8890",
       "createdAt": "2026-11-19T10:30:00.000Z",
-      "updatedAt": "2026-11-19T10:30:00.000Z"
+      "updatedAt": "2026-11-19T10:30:00.000Z",
+      "ssoEmail": "rizkyhidayat@telkomuniversity.ac.id",
+      "ssoUsername": "rizkyhidayat",
+      "passwordHash": "scrypt:6afe94bfd9310940b50104eb6f4c56fe:a4ee04c7589b47f4d5b658b3c89b35405aabfee8b26dc6b68ec99ccf15bbadfaa6a4652c49293e4fcdeac194020e4d8e72bbd03139e2e5c8d282c68f3fc767a4",
+      "privilege": "administrator"
     }
   },
   "items": {
@@ -43,7 +56,8 @@
       "deskripsi": "Warna silver, terdapat stiker Tel-U di bagian pojok kanan penutup.",
       "status": "Tersedia",
       "createdAt": "2026-11-20T10:00:00.000Z",
-      "updatedAt": "2026-11-20T10:00:00.000Z"
+      "updatedAt": "2026-11-20T10:00:00.000Z",
+      "createdByUserId": "USR-001"
     },
     "BRG-002": {
       "id": "BRG-002",
@@ -54,7 +68,8 @@
       "deskripsi": "Dompet kulit hitam berisi KTM dan kartu e-money.",
       "status": "Tersedia",
       "createdAt": "2026-11-21T11:20:00.000Z",
-      "updatedAt": "2026-11-21T11:20:00.000Z"
+      "updatedAt": "2026-11-21T11:20:00.000Z",
+      "createdByUserId": "USR-001"
     },
     "BRG-003": {
       "id": "BRG-003",
@@ -65,7 +80,8 @@
       "deskripsi": "Charging case warna hitam ditemukan di meja baca lantai 2.",
       "status": "Tersedia",
       "createdAt": "2026-11-22T14:45:00.000Z",
-      "updatedAt": "2026-11-22T14:45:00.000Z"
+      "updatedAt": "2026-11-22T14:45:00.000Z",
+      "createdByUserId": "USR-002"
     },
     "BRG-004": {
       "id": "BRG-004",
@@ -76,7 +92,8 @@
       "deskripsi": "Tali resin hitam, layar digital berfungsi normal.",
       "status": "Barang Dikembalikan",
       "createdAt": "2026-11-19T08:30:00.000Z",
-      "updatedAt": "2026-11-20T09:00:00.000Z"
+      "updatedAt": "2026-11-20T09:00:00.000Z",
+      "createdByUserId": "USR-003"
     }
   },
   "claims": {

@@ -1,5 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  DEFAULT_SEED_PASSWORD,
+  normalizePrivilege,
+  hashPassword,
+  buildDefaultSsoEmail,
+  extractSsoUsername,
+} = require('./authUtils');
 
 const DEFAULT_DATA_FILE = path.join(__dirname, 'data', 'db.json');
 
@@ -14,13 +21,18 @@ function createSeedState() {
       item: 4,
       claim: 101,
     },
+    sessions: {},
     users: {
       'USR-001': {
         id: 'USR-001',
         nimNip: '1301220042',
         nama: 'Budi Santoso',
         peran: 'Mahasiswa',
+        privilege: 'user',
         kontak: '0812-3456-7890',
+        ssoEmail: 'budisantoso@student.telkomuniversity.ac.id',
+        ssoUsername: 'budisantoso',
+        passwordHash: hashPassword(DEFAULT_SEED_PASSWORD),
         createdAt: '2026-11-18T08:00:00.000Z',
         updatedAt: '2026-11-18T08:00:00.000Z',
       },
@@ -29,7 +41,11 @@ function createSeedState() {
         nimNip: '1301223108',
         nama: 'Siti Rahma',
         peran: 'Mahasiswa',
+        privilege: 'user',
         kontak: '0857-9910-2231',
+        ssoEmail: 'sitirahma@student.telkomuniversity.ac.id',
+        ssoUsername: 'sitirahma',
+        passwordHash: hashPassword(DEFAULT_SEED_PASSWORD),
         createdAt: '2026-11-19T09:15:00.000Z',
         updatedAt: '2026-11-19T09:15:00.000Z',
       },
@@ -38,7 +54,11 @@ function createSeedState() {
         nimNip: '1102210089',
         nama: 'Rizky Hidayat',
         peran: 'Staf',
+        privilege: 'administrator',
         kontak: '0821-4401-8890',
+        ssoEmail: 'rizkyhidayat@telkomuniversity.ac.id',
+        ssoUsername: 'rizkyhidayat',
+        passwordHash: hashPassword(DEFAULT_SEED_PASSWORD),
         createdAt: '2026-11-19T10:30:00.000Z',
         updatedAt: '2026-11-19T10:30:00.000Z',
       },
@@ -52,6 +72,7 @@ function createSeedState() {
         tanggalDitemukan: '2026-11-20',
         deskripsi: 'Warna silver, terdapat stiker Tel-U di bagian pojok kanan penutup.',
         status: 'Tersedia',
+        createdByUserId: 'USR-001',
         createdAt: '2026-11-20T10:00:00.000Z',
         updatedAt: '2026-11-20T10:00:00.000Z',
       },
@@ -63,6 +84,7 @@ function createSeedState() {
         tanggalDitemukan: '2026-11-21',
         deskripsi: 'Dompet kulit hitam berisi KTM dan kartu e-money.',
         status: 'Tersedia',
+        createdByUserId: 'USR-001',
         createdAt: '2026-11-21T11:20:00.000Z',
         updatedAt: '2026-11-21T11:20:00.000Z',
       },
@@ -74,6 +96,7 @@ function createSeedState() {
         tanggalDitemukan: '2026-11-22',
         deskripsi: 'Charging case warna hitam ditemukan di meja baca lantai 2.',
         status: 'Tersedia',
+        createdByUserId: 'USR-002',
         createdAt: '2026-11-22T14:45:00.000Z',
         updatedAt: '2026-11-22T14:45:00.000Z',
       },
@@ -85,6 +108,7 @@ function createSeedState() {
         tanggalDitemukan: '2026-11-19',
         deskripsi: 'Tali resin hitam, layar digital berfungsi normal.',
         status: 'Barang Dikembalikan',
+        createdByUserId: 'USR-003',
         createdAt: '2026-11-19T08:30:00.000Z',
         updatedAt: '2026-11-20T09:00:00.000Z',
       },
@@ -142,12 +166,55 @@ class JsonStore {
     try {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(raw);
-      return {
+      const users = parsed.users || {};
+      let migrated = false;
+
+      for (const user of Object.values(users)) {
+        if (!user.privilege) {
+          user.privilege = normalizePrivilege(null, user.peran);
+          migrated = true;
+        }
+        if (!user.ssoEmail) {
+          user.ssoEmail = buildDefaultSsoEmail(user.nama, user.nimNip, user.peran);
+          migrated = true;
+        }
+        if (!user.ssoUsername) {
+          user.ssoUsername = extractSsoUsername(user.ssoEmail);
+          migrated = true;
+        }
+        if (!user.passwordHash) {
+          user.passwordHash = hashPassword(DEFAULT_SEED_PASSWORD);
+          migrated = true;
+        }
+      }
+
+      const items = parsed.items || {};
+      const defaultItemOwners = {
+        'BRG-001': 'USR-001',
+        'BRG-002': 'USR-001',
+        'BRG-003': 'USR-002',
+        'BRG-004': 'USR-003',
+      };
+      for (const [itemId, item] of Object.entries(items)) {
+        if (item && item.createdByUserId === undefined) {
+          item.createdByUserId = defaultItemOwners[itemId] || null;
+          migrated = true;
+        }
+      }
+
+      const loadedState = {
         counters: parsed.counters || { user: 0, item: 0, claim: 99 },
-        users: parsed.users || {},
-        items: parsed.items || {},
+        sessions: parsed.sessions || {},
+        users,
+        items,
         claims: parsed.claims || {},
       };
+
+      if (migrated || !parsed.sessions) {
+        fs.writeFileSync(this.filePath, JSON.stringify(loadedState, null, 2), 'utf8');
+      }
+
+      return loadedState;
     } catch {
       const seed = createSeedState();
       fs.writeFileSync(this.filePath, JSON.stringify(seed, null, 2), 'utf8');

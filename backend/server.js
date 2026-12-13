@@ -7,8 +7,20 @@ const usersHandler = require('./handlers/usersHandler');
 const itemsHandler = require('./handlers/itemsHandler');
 const claimsHandler = require('./handlers/claimsHandler');
 const dashboardHandler = require('./handlers/dashboardHandler');
+const authHandler = require('./handlers/authHandler');
 
 const FRONTEND_DIR = path.resolve(__dirname, '..', 'frontend');
+
+const PAGE_ROUTES = {
+  '/': 'index.html',
+  '/dashboard': 'index.html',
+  '/dashboard.html': 'index.html',
+  '/login': 'login.html',
+  '/tambah-barang': 'tambah-barang.html',
+  '/edit-post': 'edit-post.html',
+  '/manage-barang': 'manage-barang.html',
+  '/profil-pengguna': 'profil-pengguna.html',
+};
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -22,7 +34,8 @@ const MIME_TYPES = {
 };
 
 function serveStaticFile(res, pathname) {
-  let relativePath = pathname === '/' || pathname === '/dashboard' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const mappedPage = PAGE_ROUTES[pathname];
+  const relativePath = mappedPage || pathname.replace(/^\/+/, '');
   const resolved = path.resolve(FRONTEND_DIR, relativePath);
 
   if (!resolved.startsWith(FRONTEND_DIR)) {
@@ -68,6 +81,37 @@ function createServer({ dataFile } = {}) {
           service: 'Lost and Found Telkom University HTTP API',
           timestamp: new Date().toISOString(),
         });
+      }
+
+      // Authentication endpoints (Reguler & Opsi SSO Telkom University)
+      if (pathname === '/api/auth/login') {
+        if (method === 'POST') return await authHandler.loginLocal(req, res, store);
+        return sendError(res, 405, `Method ${method} tidak didukung pada /api/auth/login.`);
+      }
+
+      if (pathname === '/api/auth/register') {
+        if (method === 'POST') return await authHandler.registerLocal(req, res, store);
+        return sendError(res, 405, `Method ${method} tidak didukung pada /api/auth/register.`);
+      }
+
+      if (pathname === '/api/auth/sso/login') {
+        if (method === 'POST') return await authHandler.loginSso(req, res, store);
+        return sendError(res, 405, `Method ${method} tidak didukung pada /api/auth/sso/login.`);
+      }
+
+      if (pathname === '/api/auth/sso/register') {
+        if (method === 'POST') return await authHandler.registerSso(req, res, store);
+        return sendError(res, 405, `Method ${method} tidak didukung pada /api/auth/sso/register.`);
+      }
+
+      if (pathname === '/api/auth/me' || pathname === '/api/auth/session') {
+        if (method === 'GET') return authHandler.getCurrentSession(req, res, store);
+        return sendError(res, 405, `Method ${method} tidak didukung pada ${pathname}.`);
+      }
+
+      if (pathname === '/api/auth/logout') {
+        if (method === 'POST') return authHandler.logoutSso(req, res, store);
+        return sendError(res, 405, `Method ${method} tidak didukung pada /api/auth/logout.`);
       }
 
       // Dashboard combined endpoint
