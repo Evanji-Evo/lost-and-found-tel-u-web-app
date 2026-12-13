@@ -1,57 +1,82 @@
-# Aplikasi Web Lost and Found — Telkom University
+## A. Lost and Found — Telkom University
 
-Aplikasi web full-stack **Lost and Found Telkom University** dengan arsitektur **front-end** multi-halaman dan **back-end** HTTP REST JSON API yang menerapkan tiga prinsip awal **Twelve-Factor App Methodology** (*Codebase*, *Dependencies*, dan *Development Configuration*).
-
-## Fitur Utama
-1. **Login Reguler & Opsi SSO Telkom University** — Autentikasi menggunakan akun aplikasi (NIM/NIP atau email) maupun opsi **SSO Telkom University** (`@student.telkomuniversity.ac.id` & `@telkomuniversity.ac.id`) berbasis token sesi & cookie `HttpOnly`.
-2. **Hak Akses (Privilege RBAC)** — Memisahkan akun **Normal User** (akses Dashboard, Tambah Barang, Edit Post sendiri, Profil Pengguna) dan **Administrator** (seluruh akses Normal User + eksklusif **Manage Barang** untuk edit post siapa saja, ubah status, dan hapus barang).
-3. **Manajemen Katalog Barang & Edit Post** — Mencatat barang temuan baru beserta foto, filter kategori/status, serta halaman khusus **Edit Post** agar pelapor dapat memperbaiki postingannya sendiri.
-4. **Pengajuan & Verifikasi Kepemilikan** — Pencegahan klaim ganda, verifikasi NIM/NIP pemilik terdaftar, dan pembaruan status barang otomatis menjadi `Barang Dikembalikan`.
-5. **Front-End Multi-Halaman** — Terpisah menjadi `login.html`, `index.html` (Dashboard), `tambah-barang.html`, `edit-post.html`, `manage-barang.html`, dan `profil-pengguna.html`.
+Aplikasi web *full-stack* **Lost and Found Telkom University** yang membantu mahasiswa dan staf melaporkan, mencari, mengklaim, serta memverifikasi kepemilikan barang hilang dan temuan di lingkungan kampus secara terpusat dan terstruktur.
 
 ---
 
-## Penerapan 3 Prinsip Twelve-Factor App
+## B. Fitur Utama
 
-### a. Codebase (*One codebase tracked in revision control, many deploys*)
-- Satu repository Git tunggal melacak seluruh kode **back-end** (`backend/`) dan **front-end** (`frontend/`) tanpa percabangan kode khusus per environment.
-- Kebersihan version control dijaga melalui [`.gitignore`](.gitignore) (mengecualikan file `.env*`, `node_modules/`, log, dan artefak lokal) serta [`.editorconfig`](.editorconfig).
-- Codebase yang sama dapat di-deploy ke `development`, `staging`, maupun `production` hanya dengan mengubah environment variables.
-
-### b. Dependencies (*Explicitly declare and isolate dependencies*)
-- Deklarasi dependensi dan runtime eksplisit menggunakan **npm workspaces**:
-  - Root manifest: [`package.json`](package.json) (`workspaces: ["backend", "frontend"]`, `engines.node >= 20.12.0`, `dependencies`, `devDependencies`).
-  - Workspace manifest terpisah: [`backend/package.json`](backend/package.json) dan [`frontend/package.json`](frontend/package.json).
-  - Lockfile deterministik: [`package-lock.json`](package-lock.json) untuk isolasi dan reproduksibilitas instalasi (`npm ci`).
-  - Versi runtime Node.js dipin pada [`.nvmrc`](.nvmrc).
-
-### c. Development Configuration (*Store config in the environment*)
-- Seluruh konfigurasi yang berubah antar-deploy (port, host, lokasi database JSON, CORS, batas ukuran payload, nama/keamanan cookie sesi, TTL sesi, domain SSO, flag demo) disimpan di environment variables dan dimuat terpusat melalui [`backend/config.js`](backend/config.js).
-- Urutan prioritas konfigurasi: **OS Environment Variables > file `.env` lokal > nilai default aman**.
-- Template konfigurasi tersedia di [`.env.example`](.env.example), sementara file `.env` lokal diabaikan Git.
-- **Front-End Runtime Configuration**: Server menyuntikkan konfigurasi publik non-rahasia secara dinamis lewat `GET /config.js` (`window.__APP_CONFIG__`, `Cache-Control: no-store`) dan `GET /api/config` (dengan fallback lokal [`frontend/config.js`](frontend/config.js)). Pada `NODE_ENV=production`, kredensial demo otomatis disembunyikan dan cookie `Secure` otomatis aktif.
+- **Autentikasi Pengguna & Opsi SSO Telkom University:** Login dan registrasi menggunakan akun aplikasi (NIM/NIP atau email) serta opsi masuk melalui akun resmi **SSO Telkom University** (`@student.telkomuniversity.ac.id` dan `@telkomuniversity.ac.id`).
+- **Hak Akses Pengguna (RBAC):** Pemisahan hak akses antara **Normal User** (akses Dashboard, Tambah Barang, Edit Post sendiri, dan Profil Pengguna) dan **Administrator** (seluruh akses Normal User ditambah halaman eksklusif **Manage Barang**).
+- **Dashboard & Pengajuan Klaim:** Ringkasan statistik barang temuan, pencarian dan filter kategori/status secara cepat, pengajuan kepemilikan dengan pencegahan klaim ganda, serta verifikasi otomatis status pengembalian.
+- **Manajemen Post & Barang (CRUD):** Tambah laporan barang beserta foto, edit postingan milik sendiri melalui halaman **Edit Post**, serta pengelolaan penuh oleh Administrator (edit post, ubah status, dan hapus barang) di halaman **Manage Barang**.
+- **Front-End Multi-Halaman & Responsif:** Terbagi per halaman (`login.html`, `index.html`, `tambah-barang.html`, `edit-post.html`, `manage-barang.html`, `profil-pengguna.html`) dengan tampilan optimal di desktop, tablet, maupun ponsel.
 
 ---
 
-## Cara Menjalankan
+## C. Teknologi yang Digunakan
 
-### 1. Inisialisasi & Validasi Konfigurasi Lokal
-```bash
-npm run config:init   # Menyalin .env.example menjadi .env (opsional)
-npm run config:check  # Memvalidasi runtime, manifest, dan konfigurasi aktif
-```
+**Frontend:**
+- HTML5 Multi-Halaman & CSS3
+- Vanilla JavaScript (ES6+) dengan injeksi konfigurasi *runtime* (`/config.js`)
 
-### 2. Menjalankan Aplikasi
-```bash
-npm run dev           # Mode development (dengan auto-reload)
-npm start             # Menjalankan server sesuai environment / .env aktif
-NODE_ENV=production PORT=8080 npm run start:prod  # Contoh deploy production
-```
+**Backend & Database:**
+- [Node.js](https://nodejs.org) (`node:http`, `node:crypto`, `node:test`) sebagai REST JSON HTTP Server
+- Penyimpanan berbasis JSON / Dictionary (`backend/data/db.json`)
 
-Buka browser dan akses `http://127.0.0.1:3000` (atau sesuai `HOST`/`PORT` pada konfigurasi Anda).
+**Arsitektur & Tools:**
+- Git & npm Workspaces (`package.json`, `package-lock.json`)
+- Environment Configuration (`.env.example` & `backend/config.js`) mengadopsi prinsip **Twelve-Factor App** (*Codebase*, *Dependencies*, dan *Development Configuration*)
 
-### 3. Pengujian & Pengecekan Kode
-```bash
-npm test              # Menjalankan seluruh HTTP & Twelve-Factor integration tests
-npm run check         # Memeriksa sintaks seluruh modul back-end & front-end
-```
+---
+
+## D. Cara Menjalankan di Lokal (Local Setup)
+
+Ikuti langkah-langkah berikut untuk menjalankan proyek ini di komputer Anda.
+
+### Prasyarat
+Pastikan Anda sudah menginstal:
+- [Node.js](https://nodejs.org) (versi 20.12 atau terbaru)
+- npm (versi 10 atau terbaru)
+
+### Langkah Instalasi
+
+1. **Clone repositori ini**
+   ```bash
+   git clone https://github.com/Evanji-Evo/lost-and-found-tel-u-web-app.git
+   cd lost-and-found-tel-u-web-app
+   ```
+
+2. **Instal dependensi**
+   ```bash
+   npm install
+   ```
+
+3. **Konfigurasi Environment Variables**
+   Salin file `.env.example` menjadi `.env` dan sesuaikan nilai yang diperlukan:
+   ```bash
+   cp .env.example .env
+   ```
+   Contoh isi file `.env`:
+   ```env
+   NODE_ENV=development
+   HOST=127.0.0.1
+   PORT=3000
+   DATA_FILE=backend/data/db.json
+   SSO_STUDENT_DOMAIN=student.telkomuniversity.ac.id
+   SSO_STAFF_DOMAIN=telkomuniversity.ac.id
+   SHOW_DEMO_ACCOUNTS=true
+   ```
+
+4. **Jalankan server pengembangan (Development Server)**
+   ```bash
+   npm run dev
+   ```
+   *(Opsional)* Jalankan pengujian otomatis untuk memverifikasi seluruh endpoint:
+   ```bash
+   npm test
+   ```
+
+5. Buka browser dan akses `http://127.0.0.1:3000`.
+
+---
