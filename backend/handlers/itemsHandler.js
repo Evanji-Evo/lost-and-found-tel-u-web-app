@@ -8,7 +8,7 @@ function sanitizeString(value) {
 }
 
 function getAuthenticatedUser(req, store) {
-  const token = extractSessionToken(req);
+  const token = extractSessionToken(req, req && req.appConfig);
   if (!token) return null;
   const session = (store.state.sessions || {})[token];
   if (!session) return null;

@@ -1,6 +1,6 @@
 const { sendJson, sendError, readJsonBody } = require('../router');
+const { getDefaultConfig } = require('../config');
 const {
-  DEFAULT_SEED_PASSWORD,
   VALID_PRIVILEGES,
   normalizePrivilege,
   isAdministrator,
@@ -16,8 +16,12 @@ function sanitizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function getConfig(req) {
+  return (req && req.appConfig) || getDefaultConfig();
+}
+
 function getAuthenticatedUser(req, store) {
-  const token = extractSessionToken(req);
+  const token = extractSessionToken(req, getConfig(req));
   if (!token) return null;
   const session = (store.state.sessions || {})[token];
   if (!session) return null;
@@ -25,8 +29,8 @@ function getAuthenticatedUser(req, store) {
   return store.state.users[session.userId] || null;
 }
 
-function generateUniqueSsoEmail(store, nama, nimNip, peran) {
-  let candidate = buildDefaultSsoEmail(nama, nimNip, peran);
+function generateUniqueSsoEmail(store, nama, nimNip, peran, config) {
+  let candidate = buildDefaultSsoEmail(nama, nimNip, peran, config);
   const exists = (email) =>
     Object.values(store.state.users).some((u) => (u.ssoEmail || '').toLowerCase() === email);
 
@@ -71,6 +75,7 @@ function getUserById(req, res, store, params) {
 }
 
 async function createUser(req, res, store) {
+  const config = getConfig(req);
   const body = await readJsonBody(req);
   const sessionUser = getAuthenticatedUser(req, store);
   const nimNip = sanitizeString(body.nimNip);
@@ -112,11 +117,11 @@ async function createUser(req, res, store) {
 
   let ssoEmail;
   if (rawSsoEmail) {
-    if (!isAllowedTeluEmail(rawSsoEmail)) {
+    if (!isAllowedTeluEmail(rawSsoEmail, config)) {
       return sendError(
         res,
         400,
-        'Email SSO harus menggunakan domain @student.telkomuniversity.ac.id atau @telkomuniversity.ac.id.'
+        `Email SSO harus menggunakan domain @${config.ssoStudentDomain} atau @${config.ssoStaffDomain}.`
       );
     }
     const dupEmail = Object.values(store.state.users).find(
@@ -127,7 +132,7 @@ async function createUser(req, res, store) {
     }
     ssoEmail = rawSsoEmail;
   } else {
-    ssoEmail = generateUniqueSsoEmail(store, nama, nimNip, peran);
+    ssoEmail = generateUniqueSsoEmail(store, nama, nimNip, peran, config);
   }
 
   const now = new Date().toISOString();
@@ -141,7 +146,7 @@ async function createUser(req, res, store) {
     kontak,
     ssoEmail,
     ssoUsername: extractSsoUsername(ssoEmail),
-    passwordHash: hashPassword(password || DEFAULT_SEED_PASSWORD),
+    passwordHash: hashPassword(password || config.defaultSeedPassword),
     createdAt: now,
     updatedAt: now,
   };
@@ -157,6 +162,7 @@ async function createUser(req, res, store) {
 }
 
 async function updateUser(req, res, store, params) {
+  const config = getConfig(req);
   const existing = store.state.users[params.id];
   if (!existing) {
     return sendError(res, 404, `Pengguna dengan ID '${params.id}' tidak ditemukan.`);
@@ -191,11 +197,11 @@ async function updateUser(req, res, store, params) {
     return sendError(res, 403, 'Akses ditolak: Hanya Administrator yang dapat mengubah hak akses akun.');
   }
 
-  if (nextSsoEmail && !isAllowedTeluEmail(nextSsoEmail)) {
+  if (nextSsoEmail && !isAllowedTeluEmail(nextSsoEmail, config)) {
     return sendError(
       res,
       400,
-      'Email SSO harus menggunakan domain @student.telkomuniversity.ac.id atau @telkomuniversity.ac.id.'
+      `Email SSO harus menggunakan domain @${config.ssoStudentDomain} atau @${config.ssoStaffDomain}.`
     );
   }
 

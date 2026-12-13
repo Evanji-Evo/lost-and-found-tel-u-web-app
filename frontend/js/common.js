@@ -1,10 +1,24 @@
 // Modul bersama untuk seluruh halaman Front-End Lost & Found Telkom University
 (function () {
-  const API_BASE =
-    window.location.protocol === 'file:' ||
-    (window.location.port && window.location.port !== '3000')
-      ? 'http://127.0.0.1:3000'
-      : window.location.origin;
+  const APP_CONFIG = Object.freeze({
+    appName: 'Lost & Found — Telkom University',
+    appVersion: '1.1.0',
+    environment: 'development',
+    apiBaseUrl: '',
+    ssoProviderName: 'SSO Telkom University',
+    ssoPortalHost: 'sso.telkomuniversity.ac.id',
+    ssoStudentDomain: 'student.telkomuniversity.ac.id',
+    ssoStaffDomain: 'telkomuniversity.ac.id',
+    showDemoAccounts: true,
+    maxBodyBytes: 5 * 1024 * 1024,
+    ...(window.__APP_CONFIG__ || {}),
+  });
+
+  const API_BASE = APP_CONFIG.apiBaseUrl
+    ? APP_CONFIG.apiBaseUrl.replace(/\/+$/, '')
+    : window.location.protocol === 'file:'
+    ? 'http://127.0.0.1:3000'
+    : window.location.origin;
 
   const SESSION_TOKEN_KEY = 'lf_telu_sso_token';
   const FLASH_ALERT_KEY = 'lf_telu_flash_alert';
@@ -459,6 +473,7 @@
   }
 
   window.LFCommon = {
+    APP_CONFIG,
     API_BASE,
     authState,
     getSessionToken,

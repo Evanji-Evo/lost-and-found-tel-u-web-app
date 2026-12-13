@@ -1,15 +1,38 @@
 {
   "name": "lost-and-found-telkom-university",
-  "version": "1.0.0",
-  "description": "Aplikasi Web Lost and Found Telkom University dengan komunikasi HTTP protocol antara front-end dan back-end serta penyimpanan JSON/dictionary.",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Aplikasi Web Lost and Found Telkom University (Front-End & Back-End) yang mengadopsi prinsip Twelve-Factor App (Codebase, Dependencies, Development Configuration).",
   "main": "backend/server.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Evanji-Evo/lost-and-found-tel-u-web-app.git"
+  },
+  "engines": {
+    "node": ">=20.12.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
     "start": "node backend/server.js",
-    "test": "node --test backend/tests/api.test.js"
+    "dev": "NODE_ENV=development node --watch backend/server.js",
+    "start:prod": "NODE_ENV=production node backend/server.js",
+    "test": "node --test backend/tests/api.test.js",
+    "check:frontend": "npm --workspace=frontend run check",
+    "check:backend": "npm --workspace=backend run check",
+    "check": "npm run check:backend && npm run check:frontend",
+    "config:init": "node scripts/config-tools.js init",
+    "config:check": "node scripts/config-tools.js check"
   },
+  "dependencies": {},
+  "devDependencies": {},
   "keywords": [
     "lost-and-found",
     "telkom-university",
+    "twelve-factor-app",
     "http-api",
     "json-storage"
   ],

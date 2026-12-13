@@ -1,7 +1,27 @@
-const MAX_BODY_BYTES = 5 * 1024 * 1024; // 5 MB (mendukung upload foto base64 via HTTP JSON)
+const { getDefaultConfig } = require('./config');
 
-function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+function resolveConfig(reqOrRes) {
+  return (reqOrRes && reqOrRes.appConfig) || getDefaultConfig();
+}
+
+function setCorsHeaders(res, req = res && res.appReq) {
+  const config = resolveConfig(res);
+  const cors = config.corsAllowedOrigins;
+
+  if (cors.allowAll) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else {
+    const requestOrigin = req && req.headers ? req.headers.origin : '';
+    if (requestOrigin && cors.list.includes(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    } else if (cors.list.length > 0) {
+      res.setHeader('Access-Control-Allow-Origin', cors.list[0]);
+      res.setHeader('Vary', 'Origin');
+    }
+  }
+
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
 }
@@ -29,23 +49,43 @@ function sendError(res, statusCode, message, details = undefined) {
 }
 
 function readJsonBody(req) {
+  const config = resolveConfig(req);
+  const maxBodyBytes = config.maxBodyBytes;
+
   return new Promise((resolve, reject) => {
     let totalBytes = 0;
+    let settled = false;
     const chunks = [];
 
+    const failTooLarge = () => {
+      if (settled) return;
+      settled = true;
+      const maxMb = (maxBodyBytes / (1024 * 1024)).toFixed(2).replace(/\.00$/, '');
+      const err = new Error(`Payload HTTP terlalu besar (maksimal ${maxMb} MB).`);
+      err.statusCode = 413;
+      req.resume();
+      reject(err);
+    };
+
+    const contentLength = Number(req.headers && req.headers['content-length']);
+    if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
+      failTooLarge();
+      return;
+    }
+
     req.on('data', (chunk) => {
+      if (settled) return;
       totalBytes += chunk.length;
-      if (totalBytes > MAX_BODY_BYTES) {
-        const err = new Error('Payload HTTP terlalu besar (maksimal 1 MB).');
-        err.statusCode = 413;
-        reject(err);
-        req.destroy();
+      if (totalBytes > maxBodyBytes) {
+        failTooLarge();
         return;
       }
       chunks.push(chunk);
     });
 
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       if (chunks.length === 0) {
         resolve({});
         return;
@@ -72,6 +112,8 @@ function readJsonBody(req) {
     });
 
     req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
       reject(err);
     });
   });

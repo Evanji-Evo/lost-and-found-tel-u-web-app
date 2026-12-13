@@ -1,0 +1,14 @@
+{
+  "name": "@lost-and-found-telu/frontend",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Front-end web multi-halaman (Dashboard, Login, Tambah Barang, Edit Post, Manage Barang, Profil Pengguna) untuk Lost and Found Telkom University.",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "check": "node --check config.js && node --check js/common.js && node --check js/login.js && node --check js/dashboard.js && node --check js/tambah-barang.js && node --check js/edit-post.js && node --check js/manage-barang.js && node --check js/profil-pengguna.js"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

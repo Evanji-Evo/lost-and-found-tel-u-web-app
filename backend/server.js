@@ -1,6 +1,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadConfig, getPublicFrontendConfig } = require('./config');
 const { JsonStore } = require('./store');
 const { setCorsHeaders, sendJson, sendError, matchPath } = require('./router');
 const usersHandler = require('./handlers/usersHandler');
@@ -33,6 +34,23 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
+function serveRuntimeConfigJs(res, config) {
+  const publicConfig = getPublicFrontendConfig(config);
+  const script = `// Runtime configuration injected from environment variables (Twelve-Factor App Factor III)\nwindow.__APP_CONFIG__ = Object.freeze(${JSON.stringify(
+    publicConfig,
+    null,
+    2
+  )});\n`;
+
+  setCorsHeaders(res);
+  res.writeHead(200, {
+    'Content-Type': 'application/javascript; charset=utf-8',
+    'Content-Length': Buffer.byteLength(script),
+    'Cache-Control': 'no-store',
+  });
+  return res.end(script);
+}
+
 function serveStaticFile(res, pathname) {
   const mappedPage = PAGE_ROUTES[pathname];
   const relativePath = mappedPage || pathname.replace(/^\/+/, '');
@@ -40,6 +58,15 @@ function serveStaticFile(res, pathname) {
 
   if (!resolved.startsWith(FRONTEND_DIR)) {
     return sendError(res, 403, 'Akses ditolak.');
+  }
+
+  // Cegah akses publik ke manifest/dotfile seperti package.json atau .env
+  const segments = relativePath.split('/').filter(Boolean);
+  if (
+    segments.some((seg) => seg.startsWith('.')) ||
+    path.basename(resolved).toLowerCase() === 'package.json'
+  ) {
+    return sendError(res, 403, 'Akses ke file konfigurasi/manifest ditolak.');
   }
 
   if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
@@ -58,20 +85,45 @@ function serveStaticFile(res, pathname) {
   return res.end(content);
 }
 
-function createServer({ dataFile } = {}) {
-  const store = new JsonStore(dataFile);
+function createServer({ dataFile, config: configOverrides = {}, env, envFile } = {}) {
+  const overrides = { ...configOverrides };
+  if (dataFile) overrides.dataFile = dataFile;
+
+  const config = loadConfig({
+    ...(env ? { env } : {}),
+    ...(envFile !== undefined ? { envFile } : {}),
+    overrides,
+  });
+
+  const store = new JsonStore(config.dataFile, config);
 
   const server = http.createServer(async (req, res) => {
+    req.appConfig = config;
+    res.appConfig = config;
+    res.appReq = req;
+
     try {
       const method = (req.method || 'GET').toUpperCase();
-      const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const url = new URL(req.url || '/', `http://${req.headers.host || `${config.host}:${config.port}`}`);
       const pathname = url.pathname;
 
       // Handle HTTP CORS preflight
       if (method === 'OPTIONS') {
-        setCorsHeaders(res);
+        setCorsHeaders(res, req);
         res.writeHead(204);
         return res.end();
+      }
+
+      // Dynamic Front-End Runtime Config (Twelve-Factor App Factor III: Config)
+      if (method === 'GET' && pathname === '/config.js') {
+        return serveRuntimeConfigJs(res, config);
+      }
+
+      if (method === 'GET' && pathname === '/api/config') {
+        return sendJson(res, 200, {
+          success: true,
+          data: getPublicFrontendConfig(config),
+        });
       }
 
       // Health check endpoint
@@ -79,6 +131,9 @@ function createServer({ dataFile } = {}) {
         return sendJson(res, 200, {
           success: true,
           service: 'Lost and Found Telkom University HTTP API',
+          appName: config.appName,
+          version: config.appVersion,
+          environment: config.nodeEnv,
           timestamp: new Date().toISOString(),
         });
       }
@@ -205,15 +260,15 @@ function createServer({ dataFile } = {}) {
     }
   });
 
-  return { server, store };
+  return { server, store, config };
 }
 
 if (require.main === module) {
-  const PORT = Number(process.env.PORT) || 3000;
-  const HOST = process.env.HOST || '127.0.0.1';
-  const { server } = createServer();
-  server.listen(PORT, HOST, () => {
-    console.log(`Lost & Found Telkom University HTTP server berjalan di http://${HOST}:${PORT}`);
+  const { server, config } = createServer();
+  server.listen(config.port, config.host, () => {
+    console.log(
+      `[${config.nodeEnv}] ${config.appName} v${config.appVersion} berjalan di http://${config.host}:${config.port}`
+    );
   });
 }
 

@@ -1,6 +1,7 @@
 // Halaman Login Aplikasi dengan Opsi SSO Telkom University (frontend/login.html)
 (function () {
   const {
+    APP_CONFIG,
     httpRequest,
     setSessionToken,
     setFlashAlert,
@@ -186,8 +187,30 @@
     }
   });
 
+  // Terapkan konfigurasi runtime environment (Twelve-Factor Factor III) ke UI Login
+  function applyRuntimeConfigToUi() {
+    const brandSsoDomains = document.getElementById('brandSsoDomains');
+    if (brandSsoDomains) {
+      brandSsoDomains.textContent = `@${APP_CONFIG.ssoStudentDomain} / @${APP_CONFIG.ssoStaffDomain}`;
+    }
+
+    const portalHostLabel = document.getElementById('ssoPortalHostLabel');
+    if (portalHostLabel) {
+      portalHostLabel.textContent = APP_CONFIG.ssoPortalHost;
+    }
+
+    const localDemoHint = document.getElementById('localDemoHint');
+    const ssoDemoBox = document.getElementById('ssoDemoBox');
+    if (!APP_CONFIG.showDemoAccounts) {
+      if (localDemoHint) localDemoHint.classList.add('hidden');
+      if (ssoDemoBox) ssoDemoBox.classList.add('hidden');
+    }
+  }
+
   // Bootstrapping halaman login
   (async function initLoginPage() {
+    applyRuntimeConfigToUi();
+
     const flash = consumeFlashAlert();
     if (flash && flash.message) {
       showAlert(flash.message, flash.type || 'info');

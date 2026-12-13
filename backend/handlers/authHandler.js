@@ -1,6 +1,6 @@
 const { sendJson, sendError, readJsonBody } = require('../router');
+const { getDefaultConfig } = require('../config');
 const {
-  SESSION_COOKIE_NAME,
   hashPassword,
   verifyPassword,
   generateSessionToken,
@@ -17,12 +17,36 @@ function sanitizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function buildSessionCookie(token, maxAgeSeconds) {
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+function getConfig(req) {
+  return (req && req.appConfig) || getDefaultConfig();
 }
 
-function clearSessionCookie() {
-  return `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;
+function buildSessionCookie(token, maxAgeSeconds, config) {
+  const parts = [
+    `${config.sessionCookieName}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${Math.round(maxAgeSeconds)}`,
+  ];
+  if (config.sessionCookieSecure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+function clearSessionCookie(config) {
+  const parts = [
+    `${config.sessionCookieName}=`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (config.sessionCookieSecure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
 }
 
 function pruneExpiredSessions(store) {
@@ -37,9 +61,15 @@ function pruneExpiredSessions(store) {
   return changed;
 }
 
-function createSessionForUser(store, user, { rememberMe = false, provider = 'Akun Aplikasi', authMethod = 'local' } = {}) {
+function createSessionForUser(
+  store,
+  user,
+  { rememberMe = false, provider = 'Akun Aplikasi', authMethod = 'local', config = getDefaultConfig() } = {}
+) {
   pruneExpiredSessions(store);
-  const ttlSeconds = rememberMe ? 7 * 24 * 60 * 60 : 24 * 60 * 60;
+  const ttlSeconds = rememberMe
+    ? Math.round(config.sessionRememberDays * 24 * 60 * 60)
+    : Math.round(config.sessionTtlHours * 60 * 60);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
   const token = generateSessionToken();
@@ -76,6 +106,7 @@ function formatSessionResponse(session, user) {
  * Login Reguler (Akun Aplikasi) — menerima NIM/NIP, Email, atau Username + Password
  */
 async function loginLocal(req, res, store) {
+  const config = getConfig(req);
   const body = await readJsonBody(req);
   const identifier = sanitizeString(body.identifier || body.email || body.nimNip || body.username);
   const password = typeof body.password === 'string' ? body.password : '';
@@ -102,6 +133,7 @@ async function loginLocal(req, res, store) {
     rememberMe,
     provider: 'Akun Aplikasi',
     authMethod: 'local',
+    config,
   });
 
   return sendJson(
@@ -117,7 +149,7 @@ async function loginLocal(req, res, store) {
       },
     },
     {
-      'Set-Cookie': buildSessionCookie(token, ttlSeconds),
+      'Set-Cookie': buildSessionCookie(token, ttlSeconds, config),
     }
   );
 }
@@ -126,6 +158,7 @@ async function loginLocal(req, res, store) {
  * Registrasi Akun Aplikasi Reguler — mendukung email umum maupun email SSO Tel-U
  */
 async function registerLocal(req, res, store) {
+  const config = getConfig(req);
   const body = await readJsonBody(req);
   const nimNip = sanitizeString(body.nimNip);
   const nama = sanitizeString(body.nama);
@@ -168,7 +201,7 @@ async function registerLocal(req, res, store) {
     }
   }
 
-  const isTeluSso = rawEmail && isAllowedTeluEmail(rawEmail);
+  const isTeluSso = rawEmail && isAllowedTeluEmail(rawEmail, config);
   const now = new Date().toISOString();
   const id = store.nextId('user');
   const newUser = {
@@ -191,6 +224,7 @@ async function registerLocal(req, res, store) {
     rememberMe: false,
     provider: 'Akun Aplikasi',
     authMethod: 'local',
+    config,
   });
 
   return sendJson(
@@ -206,7 +240,7 @@ async function registerLocal(req, res, store) {
       },
     },
     {
-      'Set-Cookie': buildSessionCookie(token, ttlSeconds),
+      'Set-Cookie': buildSessionCookie(token, ttlSeconds, config),
     }
   );
 }
@@ -215,26 +249,27 @@ async function registerLocal(req, res, store) {
  * Opsi Login SSO Telkom University — khusus akun resmi Tel-U SSO
  */
 async function loginSso(req, res, store) {
+  const config = getConfig(req);
   const body = await readJsonBody(req);
   const identifier = sanitizeString(body.identifier || body.ssoEmail || body.email || body.username);
   const password = typeof body.password === 'string' ? body.password : '';
   const rememberMe = Boolean(body.rememberMe);
 
   if (!identifier || !password) {
-    return sendError(res, 400, 'Email/Username SSO Telkom University dan password wajib diisi.');
+    return sendError(res, 400, `Email/Username ${config.ssoProviderName} dan password wajib diisi.`);
   }
 
   const normalizedIdentifier = identifier.toLowerCase();
-  if (normalizedIdentifier.includes('@') && !isAllowedTeluEmail(normalizedIdentifier)) {
+  if (normalizedIdentifier.includes('@') && !isAllowedTeluEmail(normalizedIdentifier, config)) {
     return sendError(
       res,
       400,
-      'Domain email tidak valid untuk SSO. Gunakan akun SSO Telkom University (@student.telkomuniversity.ac.id atau @telkomuniversity.ac.id).'
+      `Domain email tidak valid untuk SSO. Gunakan akun ${config.ssoProviderName} (@${config.ssoStudentDomain} atau @${config.ssoStaffDomain}).`
     );
   }
 
   const user = Object.values(store.state.users).find((u) => {
-    if (!u.ssoEmail || !isAllowedTeluEmail(u.ssoEmail)) return false;
+    if (!u.ssoEmail || !isAllowedTeluEmail(u.ssoEmail, config)) return false;
     const emailMatch = u.ssoEmail.toLowerCase() === normalizedIdentifier;
     const usernameMatch = (u.ssoUsername || '').toLowerCase() === normalizedIdentifier;
     return emailMatch || usernameMatch;
@@ -244,14 +279,15 @@ async function loginSso(req, res, store) {
     return sendError(
       res,
       401,
-      'Autentikasi SSO Telkom University gagal: Email/Username SSO atau password tidak cocok.'
+      `Autentikasi ${config.ssoProviderName} gagal: Email/Username SSO atau password tidak cocok.`
     );
   }
 
   const { token, session, ttlSeconds } = createSessionForUser(store, user, {
     rememberMe,
-    provider: 'SSO Telkom University',
+    provider: config.ssoProviderName,
     authMethod: 'sso_telu',
+    config,
   });
 
   return sendJson(
@@ -259,7 +295,7 @@ async function loginSso(req, res, store) {
     200,
     {
       success: true,
-      message: `Berhasil masuk melalui SSO Telkom University sebagai ${user.nama}.`,
+      message: `Berhasil masuk melalui ${config.ssoProviderName} sebagai ${user.nama}.`,
       data: {
         token,
         user: sanitizeUser(user),
@@ -267,7 +303,7 @@ async function loginSso(req, res, store) {
       },
     },
     {
-      'Set-Cookie': buildSessionCookie(token, ttlSeconds),
+      'Set-Cookie': buildSessionCookie(token, ttlSeconds, config),
     }
   );
 }
@@ -276,6 +312,7 @@ async function loginSso(req, res, store) {
  * Aktivasi / Registrasi Akun SSO Telkom University
  */
 async function registerSso(req, res, store) {
+  const config = getConfig(req);
   const body = await readJsonBody(req);
   const rawEmail = sanitizeString(body.ssoEmail || body.email || body.username).toLowerCase();
   const nimNip = sanitizeString(body.nimNip);
@@ -300,14 +337,14 @@ async function registerSso(req, res, store) {
   let ssoEmail = rawEmail;
 
   if (rawEmail.includes('@')) {
-    if (!isAllowedTeluEmail(rawEmail)) {
+    if (!isAllowedTeluEmail(rawEmail, config)) {
       return sendError(
         res,
         400,
-        'Gunakan email SSO Telkom University (@student.telkomuniversity.ac.id untuk Mahasiswa atau @telkomuniversity.ac.id untuk Staf).'
+        `Gunakan email ${config.ssoProviderName} (@${config.ssoStudentDomain} untuk Mahasiswa atau @${config.ssoStaffDomain} untuk Staf).`
       );
     }
-    const inferredRole = inferRoleFromEmail(rawEmail);
+    const inferredRole = inferRoleFromEmail(rawEmail, config);
     if (!peran) {
       peran = inferredRole;
     }
@@ -320,7 +357,7 @@ async function registerSso(req, res, store) {
       );
     }
     peran = peran || 'Mahasiswa';
-    ssoEmail = `${rawEmail}@${defaultDomainForRole(peran)}`;
+    ssoEmail = `${rawEmail}@${defaultDomainForRole(peran, config)}`;
   }
 
   if (!['Mahasiswa', 'Staf'].includes(peran)) {
@@ -363,8 +400,9 @@ async function registerSso(req, res, store) {
   store.state.users[id] = newUser;
   const { token, session, ttlSeconds } = createSessionForUser(store, newUser, {
     rememberMe: false,
-    provider: 'SSO Telkom University',
+    provider: config.ssoProviderName,
     authMethod: 'sso_telu',
+    config,
   });
 
   return sendJson(
@@ -380,13 +418,14 @@ async function registerSso(req, res, store) {
       },
     },
     {
-      'Set-Cookie': buildSessionCookie(token, ttlSeconds),
+      'Set-Cookie': buildSessionCookie(token, ttlSeconds, config),
     }
   );
 }
 
 function getCurrentSession(req, res, store) {
-  const token = extractSessionToken(req);
+  const config = getConfig(req);
+  const token = extractSessionToken(req, config);
   if (!token) {
     return sendError(res, 401, 'Belum login. Silakan masuk terlebih dahulu.');
   }
@@ -420,7 +459,8 @@ function getCurrentSession(req, res, store) {
 }
 
 function logoutSso(req, res, store) {
-  const token = extractSessionToken(req);
+  const config = getConfig(req);
+  const token = extractSessionToken(req, config);
   if (token && store.state.sessions && store.state.sessions[token]) {
     delete store.state.sessions[token];
     store.save();
@@ -434,7 +474,7 @@ function logoutSso(req, res, store) {
       message: 'Anda telah keluar dari aplikasi.',
     },
     {
-      'Set-Cookie': clearSessionCookie(),
+      'Set-Cookie': clearSessionCookie(config),
     }
   );
 }

@@ -1,6 +1,7 @@
 // Halaman Profil Pengguna (frontend/profil-pengguna.html)
 (function () {
   const {
+    APP_CONFIG,
     authState,
     httpRequest,
     escapeHtml,
@@ -159,7 +160,9 @@
             <label for="uSsoEmail">Email SSO Telkom University</label>
             <input class="form-control" id="uSsoEmail" type="email" value="${escapeHtml(
               existingUser?.ssoEmail || ''
-            )}" placeholder="nama@student.telkomuniversity.ac.id / @telkomuniversity.ac.id" />
+            )}" placeholder="nama@${escapeHtml(APP_CONFIG.ssoStudentDomain)} / @${escapeHtml(
+        APP_CONFIG.ssoStaffDomain
+      )}" />
           </div>
           <div class="form-row-2">
             <div class="form-field">
@@ -171,7 +174,7 @@
             <div class="form-field">
               <label for="uPassword">${isEdit ? 'Password SSO Baru (Opsional)' : 'Password SSO (Opsional)'}</label>
               <input class="form-control" id="uPassword" type="password" minlength="6" placeholder="${
-                isEdit ? 'Kosongkan jika tetap' : 'Default: telu1234'
+                isEdit ? 'Kosongkan jika tetap' : 'Minimal 6 karakter'
               }" />
             </div>
           </div>

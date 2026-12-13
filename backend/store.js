@@ -1,20 +1,22 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { DEFAULT_DATA_FILE, getDefaultConfig } = require('./config');
 const {
-  DEFAULT_SEED_PASSWORD,
   normalizePrivilege,
   hashPassword,
   buildDefaultSsoEmail,
   extractSsoUsername,
 } = require('./authUtils');
 
-const DEFAULT_DATA_FILE = path.join(__dirname, 'data', 'db.json');
-
 /**
  * Initial seed data matching the Telkom University Lost & Found dashboard specification.
  * Uses dictionary/map structures keyed by entity ID and serialized to JSON.
  */
-function createSeedState() {
+function createSeedState(config = getDefaultConfig()) {
+  const seedPassword = config.defaultSeedPassword;
+  const studentDomain = config.ssoStudentDomain;
+  const staffDomain = config.ssoStaffDomain;
+
   return {
     counters: {
       user: 3,
@@ -30,9 +32,9 @@ function createSeedState() {
         peran: 'Mahasiswa',
         privilege: 'user',
         kontak: '0812-3456-7890',
-        ssoEmail: 'budisantoso@student.telkomuniversity.ac.id',
+        ssoEmail: `budisantoso@${studentDomain}`,
         ssoUsername: 'budisantoso',
-        passwordHash: hashPassword(DEFAULT_SEED_PASSWORD),
+        passwordHash: hashPassword(seedPassword),
         createdAt: '2026-11-18T08:00:00.000Z',
         updatedAt: '2026-11-18T08:00:00.000Z',
       },
@@ -43,9 +45,9 @@ function createSeedState() {
         peran: 'Mahasiswa',
         privilege: 'user',
         kontak: '0857-9910-2231',
-        ssoEmail: 'sitirahma@student.telkomuniversity.ac.id',
+        ssoEmail: `sitirahma@${studentDomain}`,
         ssoUsername: 'sitirahma',
-        passwordHash: hashPassword(DEFAULT_SEED_PASSWORD),
+        passwordHash: hashPassword(seedPassword),
         createdAt: '2026-11-19T09:15:00.000Z',
         updatedAt: '2026-11-19T09:15:00.000Z',
       },
@@ -56,9 +58,9 @@ function createSeedState() {
         peran: 'Staf',
         privilege: 'administrator',
         kontak: '0821-4401-8890',
-        ssoEmail: 'rizkyhidayat@telkomuniversity.ac.id',
+        ssoEmail: `rizkyhidayat@${staffDomain}`,
         ssoUsername: 'rizkyhidayat',
-        passwordHash: hashPassword(DEFAULT_SEED_PASSWORD),
+        passwordHash: hashPassword(seedPassword),
         createdAt: '2026-11-19T10:30:00.000Z',
         updatedAt: '2026-11-19T10:30:00.000Z',
       },
@@ -146,8 +148,9 @@ function createSeedState() {
  * Dictionary-backed JSON Store for Pengguna, Barang Hilang, and Barang Dikembalikan.
  */
 class JsonStore {
-  constructor(filePath = DEFAULT_DATA_FILE) {
-    this.filePath = filePath;
+  constructor(filePath = null, config = getDefaultConfig()) {
+    this.config = config;
+    this.filePath = filePath || config.dataFile || DEFAULT_DATA_FILE;
     this.state = this.load();
   }
 
@@ -158,7 +161,7 @@ class JsonStore {
     }
 
     if (!fs.existsSync(this.filePath)) {
-      const seed = createSeedState();
+      const seed = createSeedState(this.config);
       fs.writeFileSync(this.filePath, JSON.stringify(seed, null, 2), 'utf8');
       return seed;
     }
@@ -175,7 +178,7 @@ class JsonStore {
           migrated = true;
         }
         if (!user.ssoEmail) {
-          user.ssoEmail = buildDefaultSsoEmail(user.nama, user.nimNip, user.peran);
+          user.ssoEmail = buildDefaultSsoEmail(user.nama, user.nimNip, user.peran, this.config);
           migrated = true;
         }
         if (!user.ssoUsername) {
@@ -183,7 +186,7 @@ class JsonStore {
           migrated = true;
         }
         if (!user.passwordHash) {
-          user.passwordHash = hashPassword(DEFAULT_SEED_PASSWORD);
+          user.passwordHash = hashPassword(this.config.defaultSeedPassword);
           migrated = true;
         }
       }
@@ -216,7 +219,7 @@ class JsonStore {
 
       return loadedState;
     } catch {
-      const seed = createSeedState();
+      const seed = createSeedState(this.config);
       fs.writeFileSync(this.filePath, JSON.stringify(seed, null, 2), 'utf8');
       return seed;
     }
@@ -231,7 +234,7 @@ class JsonStore {
   }
 
   resetToSeed() {
-    this.state = createSeedState();
+    this.state = createSeedState(this.config);
     this.save();
     return this.state;
   }

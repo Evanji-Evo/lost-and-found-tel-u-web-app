@@ -1,13 +1,11 @@
 const crypto = require('node:crypto');
+const { getDefaultConfig } = require('./config');
 
-const ALLOWED_SSO_DOMAINS = [
-  'student.telkomuniversity.ac.id',
-  'telkomuniversity.ac.id',
-];
-
-const SESSION_COOKIE_NAME = 'lf_telu_session';
-const DEFAULT_SEED_PASSWORD = 'telu1234';
 const VALID_PRIVILEGES = ['administrator', 'user'];
+
+function resolveConfig(config) {
+  return config || getDefaultConfig();
+}
 
 function normalizePrivilege(value, peran = 'Mahasiswa') {
   const lower = typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -54,22 +52,25 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
 }
 
-function isAllowedTeluEmail(email) {
+function isAllowedTeluEmail(email, config) {
   if (typeof email !== 'string') return false;
+  const cfg = resolveConfig(config);
   const normalized = email.trim().toLowerCase();
   const match = normalized.match(/^([a-z0-9._-]+)@([a-z0-9.-]+)$/);
   if (!match) return false;
-  return ALLOWED_SSO_DOMAINS.includes(match[2]);
+  return cfg.allowedSsoDomains.includes(match[2]);
 }
 
-function inferRoleFromEmail(email) {
+function inferRoleFromEmail(email, config) {
+  const cfg = resolveConfig(config);
   const lower = String(email || '').trim().toLowerCase();
-  if (lower.endsWith('@telkomuniversity.ac.id')) return 'Staf';
+  if (lower.endsWith(`@${cfg.ssoStaffDomain}`)) return 'Staf';
   return 'Mahasiswa';
 }
 
-function defaultDomainForRole(peran) {
-  return peran === 'Staf' ? 'telkomuniversity.ac.id' : 'student.telkomuniversity.ac.id';
+function defaultDomainForRole(peran, config) {
+  const cfg = resolveConfig(config);
+  return peran === 'Staf' ? cfg.ssoStaffDomain : cfg.ssoStudentDomain;
 }
 
 function slugifyUsername(nama, fallback = 'user') {
@@ -80,9 +81,9 @@ function slugifyUsername(nama, fallback = 'user') {
   return cleaned || String(fallback).toLowerCase().replace(/[^a-z0-9]+/g, '') || 'user';
 }
 
-function buildDefaultSsoEmail(nama, nimNip, peran = 'Mahasiswa') {
+function buildDefaultSsoEmail(nama, nimNip, peran = 'Mahasiswa', config) {
   const username = slugifyUsername(nama, nimNip);
-  return `${username}@${defaultDomainForRole(peran)}`;
+  return `${username}@${defaultDomainForRole(peran, config)}`;
 }
 
 function extractSsoUsername(ssoEmail) {
@@ -119,20 +120,18 @@ function parseCookies(cookieHeader) {
   return cookies;
 }
 
-function extractSessionToken(req) {
+function extractSessionToken(req, config) {
+  const cfg = resolveConfig(config || (req && req.appConfig));
   const authHeader = req.headers?.authorization || '';
   if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
     const token = authHeader.slice(7).trim();
     if (token) return token;
   }
   const cookies = parseCookies(req.headers?.cookie);
-  return cookies[SESSION_COOKIE_NAME] || '';
+  return cookies[cfg.sessionCookieName] || '';
 }
 
 module.exports = {
-  ALLOWED_SSO_DOMAINS,
-  SESSION_COOKIE_NAME,
-  DEFAULT_SEED_PASSWORD,
   VALID_PRIVILEGES,
   normalizePrivilege,
   isAdministrator,

@@ -5,11 +5,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { createServer } = require('../server');
 const { JsonStore } = require('../store');
+const { loadConfig, ROOT_DIR } = require('../config');
 
-function createTestContext() {
+function createTestContext(serverOptions = {}) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-telu-test-'));
   const dataFile = path.join(tempDir, 'db.json');
-  const { server } = createServer({ dataFile });
+  const { server, config } = createServer({
+    dataFile,
+    envFile: null,
+    ...serverOptions,
+  });
 
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
@@ -18,6 +23,7 @@ function createTestContext() {
       resolve({
         baseUrl,
         dataFile,
+        config,
         cleanup: () =>
           new Promise((done) => {
             server.close(() => {
@@ -660,6 +666,134 @@ test('Hak Akses (Privilege): Administrator vs Normal User untuk Manage Barang (e
 
     const checkDeleted = await requestJson(ctx.baseUrl, 'GET', `/api/items/${postId}`);
     assert.equal(checkDeleted.status, 404);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Twelve-Factor App (Codebase, Dependencies, & Development Configuration) pada Front-End dan Back-End', async () => {
+  // 1. Codebase & Dependencies: verifikasi keberadaan file manifest, lockfile, dan template env
+  const requiredProjectFiles = [
+    '.gitignore',
+    '.editorconfig',
+    '.nvmrc',
+    '.env.example',
+    'package.json',
+    'package-lock.json',
+    'backend/package.json',
+    'frontend/package.json',
+    'frontend/config.js',
+  ];
+  for (const relPath of requiredProjectFiles) {
+    assert.ok(
+      fs.existsSync(path.join(ROOT_DIR, relPath)),
+      `File Twelve-Factor wajib '${relPath}' harus tersedia`
+    );
+  }
+
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  assert.deepEqual(rootPkg.workspaces, ['backend', 'frontend']);
+  assert.ok(rootPkg.engines && rootPkg.engines.node);
+
+  // 2. Development Configuration: prioritas OS env > .env > default & validasi nilai
+  const tempEnvDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-telu-env-'));
+  const tempEnvFile = path.join(tempEnvDir, '.env');
+  try {
+    fs.writeFileSync(
+      tempEnvFile,
+      [
+        'NODE_ENV=staging',
+        'PORT=4100',
+        'APP_NAME="From Dotenv"',
+        'SSO_STUDENT_DOMAIN=student.custom.ac.id',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const cfgFromFile = loadConfig({ env: {}, envFile: tempEnvFile });
+    assert.equal(cfgFromFile.nodeEnv, 'staging');
+    assert.equal(cfgFromFile.port, 4100);
+    assert.equal(cfgFromFile.appName, 'From Dotenv');
+    assert.equal(cfgFromFile.ssoStudentDomain, 'student.custom.ac.id');
+
+    // OS environment variable harus mengalahkan .env
+    const cfgOsOverride = loadConfig({
+      env: { NODE_ENV: 'production', PORT: '8080' },
+      envFile: tempEnvFile,
+    });
+    assert.equal(cfgOsOverride.nodeEnv, 'production');
+    assert.equal(cfgOsOverride.port, 8080);
+    assert.equal(cfgOsOverride.sessionCookieSecure, true);
+    assert.equal(cfgOsOverride.showDemoAccounts, false);
+
+    // Validasi menolak nilai konfigurasi tidak valid
+    assert.throws(() => loadConfig({ env: { PORT: '99999' }, envFile: null }));
+  } finally {
+    fs.rmSync(tempEnvDir, { recursive: true, force: true });
+  }
+
+  // 3. Runtime Config Front-End (/config.js & /api/config), CORS, Cookie Secure, dan proteksi manifest
+  const ctx = await createTestContext({
+    env: {
+      NODE_ENV: 'production',
+      APP_NAME: 'Lost & Found Production',
+      CORS_ALLOWED_ORIGINS: 'https://portal.telkomuniversity.ac.id',
+      SESSION_COOKIE_NAME: 'custom_lf_sid',
+      SESSION_COOKIE_SECURE: 'true',
+      MAX_BODY_BYTES: '2048',
+      PUBLIC_API_BASE_URL: 'https://api.lostandfound.telkomuniversity.ac.id',
+      DEFAULT_SEED_PASSWORD: 'super-secret-prod-pass',
+    },
+  });
+
+  try {
+    // Manifest & dotfile tidak boleh diekspos lewat static server
+    const pkgHttp = await fetch(`${ctx.baseUrl}/package.json`);
+    assert.equal(pkgHttp.status, 403);
+    const dotfileHttp = await fetch(`${ctx.baseUrl}/.env`);
+    assert.equal(dotfileHttp.status, 403);
+
+    // GET /api/config mengekspos konfigurasi publik & tidak membocorkan rahasia
+    const apiCfg = await requestJson(ctx.baseUrl, 'GET', '/api/config', undefined, {
+      Origin: 'https://portal.telkomuniversity.ac.id',
+    });
+    assert.equal(apiCfg.status, 200);
+    assert.equal(apiCfg.data.data.environment, 'production');
+    assert.equal(apiCfg.data.data.appName, 'Lost & Found Production');
+    assert.equal(apiCfg.data.data.apiBaseUrl, 'https://api.lostandfound.telkomuniversity.ac.id');
+    assert.equal(apiCfg.data.data.showDemoAccounts, false);
+    assert.equal(apiCfg.data.data.defaultSeedPassword, undefined);
+    assert.equal(
+      apiCfg.headers.get('access-control-allow-origin'),
+      'https://portal.telkomuniversity.ac.id'
+    );
+
+    // GET /config.js menyajikan runtime JS config untuk front-end tanpa cache & tanpa rahasia
+    const configJsRes = await fetch(`${ctx.baseUrl}/config.js`);
+    assert.equal(configJsRes.status, 200);
+    assert.match(configJsRes.headers.get('content-type') || '', /javascript/);
+    assert.equal(configJsRes.headers.get('cache-control'), 'no-store');
+    const configJsBody = await configJsRes.text();
+    assert.match(configJsBody, /window\.__APP_CONFIG__/);
+    assert.match(configJsBody, /Lost & Found Production/);
+    assert.doesNotMatch(configJsBody, /super-secret-prod-pass/);
+
+    // Cookie memakai nama custom & flag Secure di production
+    const prodLogin = await requestJson(ctx.baseUrl, 'POST', '/api/auth/login', {
+      identifier: '1301220042',
+      password: 'super-secret-prod-pass',
+    });
+    assert.equal(prodLogin.status, 200);
+    const prodCookie = prodLogin.headers.get('set-cookie') || '';
+    assert.match(prodCookie, /custom_lf_sid=/);
+    assert.match(prodCookie, /Secure/);
+
+    // MAX_BODY_BYTES=2048 menolak payload yang melampaui batas (413)
+    const oversized = await requestJson(ctx.baseUrl, 'POST', '/api/items', {
+      namaBarang: 'Test Oversized',
+      deskripsi: 'x'.repeat(3000),
+    });
+    assert.equal(oversized.status, 413);
   } finally {
     await ctx.cleanup();
   }
